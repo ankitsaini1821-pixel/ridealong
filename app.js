@@ -1113,3 +1113,23 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-chat]');if
  view='chat';current=b.dataset.chat;history.pushState(null,'','#chat');markChatSeen(current);render();window.scrollTo({top:0})},true);
 setInterval(()=>{void refreshChatSummary();if(view==='chat'&&current)markChatSeen(current)},20000);
 setTimeout(refreshChatSummary,2500);
+// ---------------------------------------------------------------- push notifications (Android app)
+let pushStarted=false;
+async function ensurePush(){
+ if(pushStarted||!REMOTE||!backend.userId()||!window.Capacitor?.isNativePlatform?.())return;
+ pushStarted=true;
+ try{
+  const {registerPush}=await import('./native-push.js');
+  await registerPush({
+   onToken:t=>{localStorage.setItem('ra-push-token',t);backend.savePushToken(t).catch(e=>console.warn('push token save failed',e))},
+   onOpen:async d=>{
+    if(!d.booking_id){navigate('trips');return}
+    await refreshRemote();
+    const t=trips.find(x=>x.id===d.booking_id);
+    if(!t){navigate('trips');return}
+    current=t.id;view=d.kind==='message'?'chat':'detail';
+    if(view==='chat')markChatSeen(current);render();
+   }});
+ }catch(err){pushStarted=false;console.warn('push setup failed',err)}
+}
+setInterval(ensurePush,5000);setTimeout(ensurePush,1500);

@@ -457,3 +457,12 @@ h1,h2,h3,b,strong{color:var(--ink)}
 .muted,.tiny,small{color:var(--muted)}
 .impact-grid>div{background:#2e2b27!important;border-color:var(--line)!important}.wallet-balance span,.side-card span,.wallet-steps span{background-color:transparent}
 .offer-rules span{background:#2e2b27!important;color:var(--ink)!important;border-color:var(--line)!important}
+/* sign-in in dark */
+.signin-card,.auth-button,.auth-loading{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.signin-card h2{color:var(--ink)!important}.signin-card p{color:var(--muted)!important}
+.auth-button:hover{background:#2e2b27!important}
+.signin-google{background:#1e3a30!important;border-color:#2f6b55!important}
+.provider{background:#2e2b27!important;color:var(--ink)!important}.provider.google{background:#fff!important;color:#4285f4!important}
+dialog,#modal{background:var(--card)!important;color:var(--ink)!important}
+body[data-auth="loading"] > :is(.header, footer, .mobile-nav),body[data-auth="signed-out"] > :is(.header, footer, .mobile-nav){display:none!important}
+.signin-layout{background:var(--bg)!important}

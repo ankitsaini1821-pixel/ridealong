@@ -242,3 +242,4 @@ export async function listMessages(bookingId){const {data,error}=await sb.from('
 export async function sendMessage(bookingId,body){fail((await sb.from('messages').insert({booking_id:bookingId,body})).error)}
 
 export async function chatSummaries(ids){if(!ids.length)return {};const me=userId();const {data,error}=await sb.from('messages').select('id,booking_id,sender_id,body,created_at').in('booking_id',ids).order('id',{ascending:false}).limit(500);fail(error);const out={};for(const m of data||[])if(!out[m.booking_id])out[m.booking_id]={lastId:m.id,body:m.body,at:Date.parse(m.created_at),mine:m.sender_id===me};return out}
+export async function savePushToken(token){fail((await sb.rpc('save_push_token',{p_token:token,p_platform:'android'})).error)}
