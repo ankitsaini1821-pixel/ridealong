@@ -101,6 +101,7 @@ function findView(){
  return `<div class="shell home-shell">
   <section class="home-intro" aria-labelledby="find-title">
    <div>
+    <span class="greet">${(()=>{const h=new Date().getHours();return h<5?"🌙 Late night ride?":h<12?"☀️ Good morning":h<17?"🌤️ Good afternoon":h<21?"🌇 Good evening":"🌙 Good night"})()}</span>
     <h1 id="find-title">Where are you going?</h1>
     <p>Find a seat with someone heading your way.</p>
    </div>

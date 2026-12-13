@@ -395,3 +395,31 @@ dialog[open]{animation:pop .22s ease}
 .bubble time{display:block;font-size:.68rem;color:var(--muted);margin-top:2px;text-align:right}
 .chat-form{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);background:#fff}.chat-form input{flex:1;border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+/* ===== Cozy theme v1.5: warm, soft, easy on the eyes ===== */
+:root{--ink:#2b3a33;--muted:#6f7c74;--green:#1f7a62;--line:#ece4d6;--bg:#faf6ef;--white:#fffdf9;--card:#fffdf9;--shadow:0 10px 30px #6b4f2a12,0 2px 6px #6b4f2a0a;background:var(--bg)}
+body{background:radial-gradient(1200px 500px at 10% -10%,#fde9cf66,transparent 60%),radial-gradient(900px 500px at 110% 10%,#d9efe466,transparent 60%),var(--bg);min-height:100vh;line-height:1.55}
+body:before{background:transparent}
+.header{background:#fffdf9cc;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);position:sticky;top:0;z-index:20;border-bottom:1px solid #ece4d699}
+.mobile-nav{background:#fffdf9e6!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+form,.card,.ride-card,.panel,.modal-card,.trip-card,.search-card{border-color:var(--line)!important;box-shadow:var(--shadow)}
+.ride-card,.trip-card{border-radius:20px}
+p,small{color:var(--muted)}
+.greet{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--green);background:#e9f4ee;border-radius:999px;padding:4px 12px;margin-bottom:8px;font-size:.88rem;animation:pop .5s ease both}
+button,.btn{transition:transform .15s ease,box-shadow .2s ease,background .2s}
+button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ===== Dark mode (raat ke liye) ===== */
+@media (prefers-color-scheme:dark){
+:root{--ink:#e9e4da;--muted:#a59f93;--green:#5cc4a1;--lime:#3d4a26;--line:#3a3631;--bg:#1b1a18;--white:#25231f;--card:#25231f;--shadow:0 10px 30px #0006;color-scheme:dark}
+body{background:radial-gradient(1000px 500px at 0% -10%,#3a2c1a55,transparent 60%),radial-gradient(800px 500px at 110% 10%,#173a2e55,transparent 60%),var(--bg);color:var(--ink)}
+.header{background:#1f1d1bcc;border-bottom-color:#3a363199}.mobile-nav{background:#1f1d1be6!important}
+form,.card,.ride-card,.panel,.modal-card,.trip-card,.search-card,.feature,.route-tile,.seat,.icon-button,.listen-button,.install-card,.invite-code,.chat-form,.free,dialog,.modal,.home-search-card,.button.light,.home-swap,.chip,.close,.listen-button{background-color:var(--card)!important;color:var(--ink)}
+input,select,textarea{background:#2e2b27!important;color:var(--ink)!important;border-color:var(--line)!important}
+.bubble{background:#2e2b27!important;color:var(--ink)}
+.greet{background:#1e3a30;color:#8fe0c2}
+.brand-mark{background:#1f7a62}
+button.primary,.primary{color:#0f1f19}
+.home-route,.route-field-icon{background:#2e2b27!important;border-color:var(--line)!important}
+.home-route input{background:transparent!important}
+.chip.active,.chip[aria-pressed=true],.mobile-nav .active .mobile-nav-icon{background:#1e3a30!important;color:#8fe0c2!important}
+}
