@@ -100,7 +100,7 @@ export function mapTrip(b,ride,{me,driver,passenger,reviews=[],checks=[],inciden
  const myRole=ride.driver_id===me?'driver':'passenger';
  const base=mapRide({...ride,driver_name:driver?.name,driver_verified:driver?.verified,driver_rating:driver?.rating,driver_rating_count:driver?.rating_count},me);
  const byRole=Object.fromEntries(reviews.map(r=>[r.author_role,{rating:r.rating,comment:r.comment,edited:r.edited,createdAt:Date.parse(r.created_at),updatedAt:Date.parse(r.updated_at)}]));
- return {...base,id:b.id,rideId:ride.id,remote:true,myRole,passengerName:passenger?.name||'Passenger',
+ return {...base,id:b.id,rideId:ride.id,remote:true,myRole,passengerId:b.passenger_id,passengerName:passenger?.name||'Passenger',
   seats:b.seats,price:b.price,status:b.status,bookingMode:b.booking_mode,
   negotiation:b.negotiation?{state:b.negotiation,proposedPrice:b.proposed_price,listedPrice:b.listed_price,fallbackConsent:b.fallback_consent}:null,
   driverPickup:b.driver_pickup,passengerPickup:b.passenger_pickup,pickupIssue:b.pickup_issue,
@@ -112,7 +112,7 @@ export function mapTrip(b,ride,{me,driver,passenger,reviews=[],checks=[],inciden
 export function mapProfile(p){
  return p?{
   name:p.name,car:p.car||'',capacity:p.capacity||4,ac:p.ac!==false,
-  gender:p.gender||null,phone:p.phone||null,emergencyContacts:Array.isArray(p.emergency_contacts)?p.emergency_contacts:[],referralCode:p.referral_code||null,isSupport:!!p.is_support,
+  gender:p.gender||null,phone:p.phone||null,emergencyContacts:Array.isArray(p.emergency_contacts)?p.emergency_contacts:[],referralCode:p.referral_code||null,
   verification:{licence:p.licence_status||'missing',aadhaar:p.aadhaar_status||'missing'}
  }:null;
 }
@@ -222,21 +222,6 @@ export async function myVerificationDocs(){
  const {data,error}=await sb.from('verification_documents').select('*').eq('user_id',userId()).order('created_at',{ascending:false});
  fail(error);return data||[];
 }
-export async function pendingVerifications(){
- const {data,error}=await sb.from('verification_documents').select('*').eq('status','pending').order('created_at').limit(50);
- fail(error);
- const people=await profilesById((data||[]).map(d=>d.user_id));
- return (data||[]).map(d=>({...d,account_name:people[d.user_id]?.name||'?'}));
-}
-export async function documentUrl(path){
- const {data,error}=await sb.storage.from(DOC_BUCKET).createSignedUrl(path,600);
- fail(error);return data.signedUrl;
-}
-export async function reviewVerification(id,approve,reason=null){
- const {data,error}=await sb.rpc('review_verification',{p_id:id,p_approve:approve,p_reason:reason});
- fail(error);return data;
-}
-
 // ---------------------------------------------------------------- call + chat
 export async function tripContact(bookingId){const {data,error}=await sb.rpc('trip_contact',{p_booking:bookingId});fail(error);return (data||[])[0]||null}
 export async function listMessages(bookingId){const {data,error}=await sb.from('messages').select('*').eq('booking_id',bookingId).order('id').limit(200);fail(error);return data||[]}
@@ -267,3 +252,31 @@ export function subscribeLocation(rideId,onPoint){
  const ch=sb.channel('loc-'+rideId).on('postgres_changes',{event:'INSERT',schema:'public',table:'location_samples',filter:`ride_id=eq.${rideId}`},p=>onPoint({lat:p.new.lat,lng:p.new.lng,acc:p.new.accuracy_m,at:p.new.recorded_at})).subscribe();
  return ()=>sb.removeChannel(ch);
 }
+// trust + complaints
+export async function trustProfile(userId){const {data,error}=await sb.rpc('trust_profile',{p_user:userId});fail(error);return data}
+export async function reportUser(bookingId,reason,details){const {data,error}=await sb.rpc('report_user',{p_booking:bookingId,p_reason:reason,p_details:details||''});fail(error);return data}
+// in-app calls (number masking): signalling over a realtime broadcast channel per booking
+export async function startCall(bookingId){const {data,error}=await sb.rpc('start_call',{p_booking:bookingId});fail(error);return data}
+export function callChannel(bookingId,onSignal){
+ if(!sb)return {send(){},close(){}};
+ let ready=false;const queue=[];
+ const ch=sb.channel('call-'+bookingId,{config:{broadcast:{self:false,ack:false}}})
+  .on('broadcast',{event:'sig'},m=>{if(m.payload?.from!==userId())onSignal(m.payload)})
+  .subscribe(st=>{if(st==='SUBSCRIBED'){ready=true;queue.splice(0).forEach(p=>ch.send({type:'broadcast',event:'sig',payload:p}))}});
+ return {send(t,data={}){const p={t,from:userId(),...data};if(ready)ch.send({type:'broadcast',event:'sig',payload:p});else queue.push(p)},close(){sb.removeChannel(ch)}};
+}
+// customer support tickets
+const EVIDENCE='support-evidence';
+export async function uploadEvidence(file){
+ if(!file||!file.size)throw new Error('Choose a file.');
+ if(file.size>25*1024*1024)throw new Error(`${file.name}: max 25 MB per file.`);
+ const safe=String(file.name||'file').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g,'_').slice(-80)||'file';
+ const path=`${userId()}/${Date.now()}-${Math.random().toString(36).slice(2,7)}-${safe}`;
+ fail((await sb.storage.from(EVIDENCE).upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false})).error);
+ return path;
+}
+export async function evidenceUrl(path){const {data,error}=await sb.storage.from(EVIDENCE).createSignedUrl(path,3600);fail(error);return data.signedUrl}
+export async function createTicket({category,subject,body,bookingId,files}){const {data,error}=await sb.rpc('create_ticket',{p_category:category,p_subject:subject,p_body:body,p_booking:bookingId||null,p_files:files||[]});fail(error);return data}
+export async function ticketReply(ticketId,body,files){fail((await sb.rpc('ticket_reply',{p_ticket:ticketId,p_body:body||'',p_files:files||[]})).error)}
+export async function myTickets(){const {data,error}=await sb.from('support_tickets').select('*').order('updated_at',{ascending:false}).limit(50);fail(error);return data||[]}
+export async function ticketMessages(ticketId){const {data,error}=await sb.from('support_messages').select('*').eq('ticket_id',ticketId).order('id').limit(300);fail(error);return data||[]}

@@ -62,6 +62,7 @@ export function accountView({user, profile, remote, icon, esc}) {
       <h2 id="account-settings-title">Settings</h2>
       ${row('Personal details', gender ? 'Name and seating preference' : 'Name and contact information', 'data-action="edit-profile"', 'people')}
       ${remote ? row('Emergency contacts', 'Who gets your SOS and live location', 'data-action="emergency-contacts"', 'shield') : ''}
+      ${remote ? row('Help & Support', 'Raise a concern, attach evidence, chat with support', 'data-action="help-support"', 'bell') : ''}
       ${row('Language', 'English or Hindi', 'data-action="account-language"', 'speaker')}
       ${row('Invite friends', 'Share RideAlong on WhatsApp', 'data-action="invite-options"', 'share')}
       ${remote ? row('Driver verification', 'View your verification status', 'data-action="verification"', 'shield') : row('Rewards wallet', 'View your ride credits', 'data-view="wallet"', 'check')}

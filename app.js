@@ -51,7 +51,7 @@ if(saved&&Array.isArray(saved.rides)&&Array.isArray(saved.trips)){
 }
 let query={from:'Delhi',to:'Jaipur',date:day,seats:1,filter:'all',sort:'earliest',nearby:true},view='find',tab='requests',current=null,role='passenger',clock='actual',prompted=new Set();
 const REMOTE=backend.remoteEnabled();
-const appViews=new Set(['chats','find','results','trips','publish','wallet','account']);
+const appViews=new Set(['support','chats','find','results','trips','publish','wallet','account']);
 let searchCache=[],myRemoteRides=[],popularCache=[];
 let authReady=!REMOTE, authMessage='', removeRealtimeListener=null, refreshSequence=0;
 const signedOut=()=>REMOTE&&!signedInUser;
@@ -88,7 +88,7 @@ function render(){
   }
  });
  $('#trip-count').textContent=trips.length?`(${trips.length})`:'';
- const templates={results:resultsView,wallet:walletView,publish:publishView,trips:tripsView,detail:tripView,chats:chatsView,chat:chatThreadView,
+ const templates={results:resultsView,wallet:walletView,publish:publishView,trips:tripsView,detail:tripView,chats:chatsView,chat:chatThreadView,support:supportView,ticket:ticketView,
   account:()=>accountView({user:signedInUser,profile:memberProfile,remote:REMOTE,icon,esc})};
  $('#app').innerHTML=(templates[view]||findView)();
  if(view==='publish')setupPublishSteps();
@@ -381,7 +381,7 @@ function tripsView(){const list=tab==='offered'?rides.filter(r=>REMOTE?r.mine:!r
 function tripKm(t){const a=cityPoint(t.from),b=cityPoint(t.to);return a&&b?Math.round(distanceKm(a,b)*1.25):Math.round((t.duration||240)*0.9)}
 function impactPanel(){const done=trips.filter(t=>t.status==='completed');const km=done.reduce((n,t)=>n+tripKm(t)*t.seats,0);const co2=Math.round(km*0.12);const saved=Math.max(0,Math.round(done.reduce((n,t)=>n+tripKm(t)*14*t.seats-(t.price*t.seats-(t.discountPaise||0)/100),0)));return `<section class="impact-panel" aria-label="Your impact so far"><h2>${icon('leaf')} Your impact so far</h2><div class="impact-grid"><div><strong>${done.length}</strong><span>Trips completed</span></div><div><strong>${km.toLocaleString('en-IN')}</strong><span>Km shared</span></div><div><strong>${co2.toLocaleString('en-IN')}</strong><span>kg CO₂ saved</span></div><div><strong>${money(saved)}</strong><span>Saved vs solo cab</span></div></div><p class="tiny muted">Estimates: road distance ≈ 1.25 × straight line, ₹14/km solo cab, 0.12 kg CO₂/km per shared seat.</p></section>`}
 function nowFor(t){return clock==='before'?t.departure-45*60000:clock==='window'?t.departure-20*60000:clock==='pickup'?t.departure:Date.now()}
-function tripView(){const t=trips.find(x=>x.id===current);if(!t){view='trips';return tripsView()}if(t.remote){role=t.myRole;clock='actual'}const now=nowFor(t),allowed=trackingAllowed(t,now),visible=locationVisible(t,now),terminal=TERMINAL.has(t.status),conflict=t.driverPickup===false||t.passengerPickup===false;return `<div class="shell"><div class="page-head"><button class="subtle-link" data-view="trips">Back to my trips</button><button class="listen-button page-listen" data-action="listen">${icon('speaker')} Listen</button><h1>${esc(t.from)} to ${esc(t.to)}</h1><p>${dateLabel(t.date)} · ${formatTime(t.departure)} · ${t.seats} ${t.seats===1?'passenger':'passengers'}</p></div><div class="trip-layout"><section><div class="form-card"><div class="flex-between"><span class="pill ${t.status==='pending'?'orange':terminal?'neutral':''}">${statusLabel(t)}</span>${t.remote?`<span class="pill neutral">${role==='driver'?tt('You are driving'):tt('You are a passenger')}</span>`:`<span class="sample-note">${role==='driver'?'Driver':'Passenger'} preview</span>`}</div><div class="detail-driver"><div class="avatar">${esc(t.initials)}</div><div><strong>${esc(t.driver)}</strong>${verifiedBadge({...t.verification,sample:true})}<p class="tiny muted">${esc(t.car)}${t.remote?'':' · Preview profile'}</p></div></div>${routeJourney(t)}${t.seatPosition&&t.seatPosition!=='any'&&!terminal?`<div class="status-box ${t.gender==='female'?'pink-box':''}"><strong>Your seat: ${t.seatPosition==='front'?'Front, next to the driver':'Back row'}</strong>Assigned by RideAlong women-safety seating rules.</div>`:''}${t.remote&&t.status!=='pending'&&!terminal?liveDriverPanel(t):`${t.status==='pending'?`<div class="status-box warning"><strong>${t.negotiation?.state==='pending'?'Your price offer is waiting.':'Your seat request is waiting.'}</strong>The driver must accept before tracking becomes available. Use the Driver preview below to try the acceptance flow.</div>`:terminal?`<div class="status-box"><strong>${statusLabel(t)}</strong>Location sharing is off. No GPS data was collected in this preview.</div>`:`<div class="status-box"><strong>${visible?'Simulated location is being shared.':allowed?'Location sharing is available.':'Location sharing opens at '+formatTime(t.departure-30*60000)+'.'}</strong>${visible?'Only this device is displaying a sample route.':allowed?'The driver must choose to share their location.':'Confirmed passengers can see the driver only within the 30-minute window and after driver consent.'}</div>`}<div class="tracking-map ${visible?'':'locked'}"><span class="map-label">${visible?'Preview location · simulated':'Your pickup plan'}</span>${art(true,visible)}<div class="map-bottom"><span>${visible?'Sample driver position':'No location is visible'}</span><span class="pill neutral">Not real GPS</span></div></div>`}${t.negotiation?negotiationSummary(t):''}<div class="actions">${t.status==='completed'?`<button class="button" data-action="review">${t.reviews?.[role]?'Edit your review':'Leave a review'}</button>`:''}${role==='driver'&&t.status==='pending'?t.negotiation?.state==='pending'?`<button class="button" data-action="accept-offer">Accept ${money(t.negotiation.proposedPrice)} offer & confirm</button><button class="button light" data-action="decline-offer">Decline price offer</button><button class="button danger" data-action="decline-trip">Decline entire booking</button>`:`<button class="button" data-action="accept-trip">Accept request</button><button class="button light" data-action="decline-trip">Decline booking</button>`:''}${role==='driver'&&allowed&&!t.remote?`<button class="button ${t.sharing?'light':''}" data-action="toggle-sharing">${t.sharing?'Stop sharing':'Start preview sharing'}</button>`:''}${pickupDue(t,role,now)?'<button class="button" data-action="pickup">Confirm pickup</button>':''}${role==='driver'&&t.status==='in_progress'?'<button class="button" data-action="complete-trip">Complete trip</button>':''}${['pending','confirmed'].includes(t.status)?'<button class="button danger" data-action="cancel-trip">Cancel trip</button>':''}</div>${conflict?'<div class="status-box warning"><strong>Pickup needs attention.</strong>One person reported that pickup did not happen. The trip has not been marked as started. This preview has no connected support service.</div>':''}</div><div class="preview-controls"><strong class="tiny">Try both sides of the journey</strong><p>These controls simulate separate users and time on this device. They will not be part of the public app.</p><div class="segmented">${['passenger','driver'].map(v=>`<button data-role="${v}" class="${role===v?'selected':''}">${v==='driver'?'Driver view':'Passenger view'}</button>`).join('')}</div><label class="field"><span>Preview clock</span><select id="preview-clock">${[['actual','Actual time'],['before','45 min before departure'],['window','20 min before departure'],['pickup','Scheduled pickup time']].map(([v,l])=>`<option value="${v}" ${clock===v?'selected':''}>${l}</option>`).join('')}</select></label></div></section><aside>${t.remote?contactCard(t):''}${role==='passenger'?safetyCard(t,now):''}${['confirmed','in_progress'].includes(t.status)||t.status==='pending'?`<div class="side-card share-card"><div class="feature-icon">${icon('share')}</div><h3>Share trip with family</h3><p>Send driver, car and route details on WhatsApp.</p><button class="button wide" data-action="share-trip">${icon('share')} Share trip with family</button></div>`:''}<div class="side-card"><h3>Pickup confirmation</h3><p>Both people confirm separately. A ride starts only when both say yes.</p>${['driver','passenger'].map(v=>`<div class="check-row"><span>${v==='driver'?'Driver':'Passenger'}</span><span class="pill ${t[v+'Pickup']===false?'orange':t[v+'Pickup']==null?'neutral':''}">${t[v+'Pickup']==null?'Not answered':t[v+'Pickup']?'Picked up':'Not picked up'}</span></div>`).join('')}</div>${t.status==='completed'?reviewsPanel(t):''}<div class="side-card"><h3>Your seat request</h3><div class="check-row"><span>${t.status==='pending'?'Listed fare':'Driver’s agreed fare'}</span><strong>${money(t.price*t.seats)}</strong></div><div class="check-row"><span>App-funded discount</span><strong>−${money((t.discountPaise||0)/100)}</strong></div><div class="check-row"><span>Passenger total</span><strong>${money(t.price*t.seats-(t.discountPaise||0)/100)}</strong></div><div class="check-row"><span>Platform fee</span><strong>₹0</strong></div><p>No payment is collected here. This is a product preview.</p></div><div class="side-card"><div class="feature-icon">${icon('shield')}</div><h3>Share for the journey.</h3><p>Sharing requires a confirmed booking and driver consent. It stops when cancelled or completed, with a 12-hour safety cutoff.</p></div></aside></div></div>`}
+function tripView(){const t=trips.find(x=>x.id===current);if(!t){view='trips';return tripsView()}if(t.remote){role=t.myRole;clock='actual'}const now=nowFor(t),allowed=trackingAllowed(t,now),visible=locationVisible(t,now),terminal=TERMINAL.has(t.status),conflict=t.driverPickup===false||t.passengerPickup===false;return `<div class="shell"><div class="page-head"><button class="subtle-link" data-view="trips">Back to my trips</button><button class="listen-button page-listen" data-action="listen">${icon('speaker')} Listen</button><h1>${esc(t.from)} to ${esc(t.to)}</h1><p>${dateLabel(t.date)} · ${formatTime(t.departure)} · ${t.seats} ${t.seats===1?'passenger':'passengers'}</p></div><div class="trip-layout"><section><div class="form-card"><div class="flex-between"><span class="pill ${t.status==='pending'?'orange':terminal?'neutral':''}">${statusLabel(t)}</span>${t.remote?`<span class="pill neutral">${role==='driver'?tt('You are driving'):tt('You are a passenger')}</span>`:`<span class="sample-note">${role==='driver'?'Driver':'Passenger'} preview</span>`}</div><div class="detail-driver" ${t.remote?`data-trust="${esc(t.myRole==='driver'?t.passengerId:t.driverId)}" role="button" tabindex="0"`:''}><div class="avatar">${esc(t.myRole==='driver'&&t.remote?initialsOf(t.passengerName):t.initials)}</div><div><strong>${esc(t.myRole==='driver'&&t.remote?t.passengerName:t.driver)}</strong>${verifiedBadge({...t.verification,sample:true})}<p class="tiny muted">${esc(t.car)}${t.remote?'':' · Preview profile'}</p></div></div>${routeJourney(t)}${t.seatPosition&&t.seatPosition!=='any'&&!terminal?`<div class="status-box ${t.gender==='female'?'pink-box':''}"><strong>Your seat: ${t.seatPosition==='front'?'Front, next to the driver':'Back row'}</strong>Assigned by RideAlong women-safety seating rules.</div>`:''}${t.remote&&t.status!=='pending'&&!terminal?liveDriverPanel(t):`${t.status==='pending'?`<div class="status-box warning"><strong>${t.negotiation?.state==='pending'?'Your price offer is waiting.':'Your seat request is waiting.'}</strong>The driver must accept before tracking becomes available. Use the Driver preview below to try the acceptance flow.</div>`:terminal?`<div class="status-box"><strong>${statusLabel(t)}</strong>Location sharing is off. No GPS data was collected in this preview.</div>`:`<div class="status-box"><strong>${visible?'Simulated location is being shared.':allowed?'Location sharing is available.':'Location sharing opens at '+formatTime(t.departure-30*60000)+'.'}</strong>${visible?'Only this device is displaying a sample route.':allowed?'The driver must choose to share their location.':'Confirmed passengers can see the driver only within the 30-minute window and after driver consent.'}</div>`}<div class="tracking-map ${visible?'':'locked'}"><span class="map-label">${visible?'Preview location · simulated':'Your pickup plan'}</span>${art(true,visible)}<div class="map-bottom"><span>${visible?'Sample driver position':'No location is visible'}</span><span class="pill neutral">Not real GPS</span></div></div>`}${t.negotiation?negotiationSummary(t):''}<div class="actions">${t.status==='completed'?`<button class="button" data-action="review">${t.reviews?.[role]?'Edit your review':'Leave a review'}</button>`:''}${role==='driver'&&t.status==='pending'?t.negotiation?.state==='pending'?`<button class="button" data-action="accept-offer">Accept ${money(t.negotiation.proposedPrice)} offer & confirm</button><button class="button light" data-action="decline-offer">Decline price offer</button><button class="button danger" data-action="decline-trip">Decline entire booking</button>`:`<button class="button" data-action="accept-trip">Accept request</button><button class="button light" data-action="decline-trip">Decline booking</button>`:''}${role==='driver'&&allowed&&!t.remote?`<button class="button ${t.sharing?'light':''}" data-action="toggle-sharing">${t.sharing?'Stop sharing':'Start preview sharing'}</button>`:''}${pickupDue(t,role,now)?'<button class="button" data-action="pickup">Confirm pickup</button>':''}${role==='driver'&&t.status==='in_progress'?'<button class="button" data-action="complete-trip">Complete trip</button>':''}${['pending','confirmed'].includes(t.status)?'<button class="button danger" data-action="cancel-trip">Cancel trip</button>':''}</div>${conflict?'<div class="status-box warning"><strong>Pickup needs attention.</strong>One person reported that pickup did not happen. The trip has not been marked as started. This preview has no connected support service.</div>':''}</div><div class="preview-controls"><strong class="tiny">Try both sides of the journey</strong><p>These controls simulate separate users and time on this device. They will not be part of the public app.</p><div class="segmented">${['passenger','driver'].map(v=>`<button data-role="${v}" class="${role===v?'selected':''}">${v==='driver'?'Driver view':'Passenger view'}</button>`).join('')}</div><label class="field"><span>Preview clock</span><select id="preview-clock">${[['actual','Actual time'],['before','45 min before departure'],['window','20 min before departure'],['pickup','Scheduled pickup time']].map(([v,l])=>`<option value="${v}" ${clock===v?'selected':''}>${l}</option>`).join('')}</select></label></div></section><aside>${t.remote?contactCard(t):''}${role==='passenger'?safetyCard(t,now):''}${['confirmed','in_progress'].includes(t.status)||t.status==='pending'?`<div class="side-card share-card"><div class="feature-icon">${icon('share')}</div><h3>Share trip with family</h3><p>Send driver, car and route details on WhatsApp.</p><button class="button wide" data-action="share-trip">${icon('share')} Share trip with family</button></div>`:''}<div class="side-card"><h3>Pickup confirmation</h3><p>Both people confirm separately. A ride starts only when both say yes.</p>${['driver','passenger'].map(v=>`<div class="check-row"><span>${v==='driver'?'Driver':'Passenger'}</span><span class="pill ${t[v+'Pickup']===false?'orange':t[v+'Pickup']==null?'neutral':''}">${t[v+'Pickup']==null?'Not answered':t[v+'Pickup']?'Picked up':'Not picked up'}</span></div>`).join('')}</div>${t.status==='completed'?reviewsPanel(t):''}<div class="side-card"><h3>Your seat request</h3><div class="check-row"><span>${t.status==='pending'?'Listed fare':'Driver’s agreed fare'}</span><strong>${money(t.price*t.seats)}</strong></div><div class="check-row"><span>App-funded discount</span><strong>−${money((t.discountPaise||0)/100)}</strong></div><div class="check-row"><span>Passenger total</span><strong>${money(t.price*t.seats-(t.discountPaise||0)/100)}</strong></div><div class="check-row"><span>Platform fee</span><strong>₹0</strong></div><p>No payment is collected here. This is a product preview.</p></div><div class="side-card"><div class="feature-icon">${icon('shield')}</div><h3>Share for the journey.</h3><p>Sharing requires a confirmed booking and driver consent. It stops when cancelled or completed, with a 12-hour safety cutoff.</p></div></aside></div></div>`}
 function safetyCard(t,now){if(t.gender!=='female'||TERMINAL.has(t.status))return '';const on=safetyApplies(t,now),open=openCheck(t),inc=t.safety?.incident&&!t.safety.incident.resolvedAt;return `<div class="side-card safety-card ${inc?'alarm':''}"><div class="flex-between"><h3>🛡️ Women Safety Shield</h3><span class="pill ${on?'pink':'neutral'}">${on?'ON':'Starts at departure'}</span></div>${inc?`<div class="status-box warning"><strong>RideAlong support has been alerted.</strong>Our team will call you. Call 112 if you are in danger.</div>`:open?`<div class="status-box pink-box"><strong>${open.kind==='deviation'?'Your car has left the usual route.':'Safety check: are you safe?'}</strong>Reply before ${formatTime(open.respondBy)} or support will call you.</div><div class="actions"><button class="button" data-action="safe-yes">Yes, I'm safe</button><button class="button danger" data-action="safe-no">No, I need help</button></div>`:`<p>${on?`Next "Are you safe?" check at ${formatTime(nextCheckAt(t))}. You'll also be alerted if the car leaves the route.`:`Every ${SAFETY.checkinMinutes} minutes we'll ask if you're safe, and alert you if the car leaves the route.`}</p>`}<button class="button sos-button wide" data-action="sos">SOS · Emergency help</button>${'Notification' in window&&Notification.permission==='default'?'<button class="subtle-link" data-action="enable-alerts">Turn on safety alerts</button>':''}<div class="preview-controls"><strong class="tiny">Preview controls</strong><div class="actions"><button class="button small light" data-action="sim-check">Simulate check-in</button><button class="button small light" data-action="sim-deviation">Simulate route change</button><button class="button small light" data-action="sim-noreply">Simulate no reply</button></div></div></div>`}
 function safetyModal(t){const c=openCheck(t);if(!c)return;openModal(`<div class="safety-modal"><div class="modal-icon">🛡️</div><span class="pill pink">${c.kind==='deviation'?'Route alert':'Safety check'}</span><h2 id="modal-title">${c.kind==='deviation'?'Your car has left the usual route. Are you safe?':'Are you safe?'}</h2><p>${esc(t.from)} → ${esc(t.to)} · ${esc(t.driver)} · ${esc(t.car)}${c.detail?' · '+esc(c.detail):''}</p><button class="button wide big-safe" data-action="safe-yes">Yes, I'm safe</button><button class="button danger wide big-help" data-action="safe-no">No, I need help</button><p class="tiny">No reply by ${formatTime(c.respondBy)} → RideAlong support will call you.</p></div>`);notifyUser(c.kind==='deviation'?'Route alert: are you safe?':'RideAlong safety check: are you safe?')}
 let sosTimer=null;
@@ -392,7 +392,7 @@ function safetyScheduler(){let changed=false;for(const t of trips){if(t.remote)c
 function openModal(html){$('#modal-content').innerHTML=html;translate($('#modal-content'));if(!$('#modal').open)$('#modal').showModal()}
 function closeModal(){$('#modal').close()}
 let lastFocus;$('#modal').addEventListener('close',()=>{lastFocus?.focus?.()});
-function details(id){requestedDiscount=0;const r=rides.find(x=>x.id===id);if(!r)return;lastFocus=document.activeElement;openModal(`<span class="pill">${r.sample?'Fictional sample ride':r.remote?'Live ride':'Local preview listing'}</span><h2 id="modal-title">A seat on your next journey.</h2><p>${dateLabel(r.date)} · ${esc(r.car)}</p>${routeJourney(r)}<div class="detail-driver"><div class="avatar">${esc(r.initials)}</div><div><strong>${esc(r.driver)}</strong>${verifiedBadge({...r.verification,sample:true})}<p>${r.sample?'Sample profile · ratings are fictional':r.remote?(r.rating?'★ '+r.rating+' rating':'New driver'):'Local profile · not verified'}</p></div></div><div class="detail-facts"><span class="pill neutral">${r.ac?'AC available':'Non-AC'}</span><span class="pill neutral">No smoking</span><span class="pill neutral">${r.seats} seats left</span><span class="pill">${r.bookingMode==='instant'?'Instant booking':'Driver approval'}</span>${r.ladiesOnly?`<span class="pill pink">${icon('women')} Ladies only</span>`:''}</div><p>${esc(r.notes||'Please agree on pickup details before the journey.')}</p>${bookable(r)?seatPanel(r):''}<button class="button ghost small" data-share-ride="${esc(r.id)}">${icon('share')} Share ride</button>${r.sample?'<p class="tiny">No actual driver will receive this request.</p>':r.remote?'':'<p class="tiny">This listing is visible only on this device.</p>'}${r.sample?discountChoices(r):''}${departedMinutes(r)!==null?`<div class="status-box warning"><strong>${tt('This ride has departed.')}</strong>${tt('Booking is closed. If you booked it and are running late, call the driver from My trips.')}</div>`:''}<div class="price-row"><div class="price" id="booking-total">${money(r.price*Number(query.seats))}<small>${query.seats} ${Number(query.seats)===1?'person':'people'} · no platform fee</small></div><button class="button" data-request="${esc(r.id)}" ${!bookable(r)||r.seats<Number(query.seats)||r.departure<=Date.now()||bookingBlocked(r)?'disabled':''}>${r.bookingMode==='instant'?'Book at listed price':'Request '+(Number(query.seats)===1?'a seat':'seats')}</button></div>${bookable(r)?negotiationControls(r):'<p class="tiny">You cannot request a seat on your own ride.</p>'}`)}
+function details(id){requestedDiscount=0;const r=rides.find(x=>x.id===id);if(!r)return;lastFocus=document.activeElement;openModal(`<span class="pill">${r.sample?'Fictional sample ride':r.remote?'Live ride':'Local preview listing'}</span><h2 id="modal-title">A seat on your next journey.</h2><p>${dateLabel(r.date)} · ${esc(r.car)}</p>${routeJourney(r)}<div class="detail-driver" ${r.remote?`data-trust="${esc(r.driverId)}" role="button" tabindex="0"`:''}><div class="avatar">${esc(r.initials)}</div><div><strong>${esc(r.driver)}</strong>${verifiedBadge({...r.verification,sample:true})}<p>${r.sample?'Sample profile · ratings are fictional':r.remote?(r.rating?'★ '+r.rating+' rating':'New driver'):'Local profile · not verified'}</p></div></div><div class="detail-facts"><span class="pill neutral">${r.ac?'AC available':'Non-AC'}</span><span class="pill neutral">No smoking</span><span class="pill neutral">${r.seats} seats left</span><span class="pill">${r.bookingMode==='instant'?'Instant booking':'Driver approval'}</span>${r.ladiesOnly?`<span class="pill pink">${icon('women')} Ladies only</span>`:''}</div><p>${esc(r.notes||'Please agree on pickup details before the journey.')}</p>${bookable(r)?seatPanel(r):''}<button class="button ghost small" data-share-ride="${esc(r.id)}">${icon('share')} Share ride</button>${r.sample?'<p class="tiny">No actual driver will receive this request.</p>':r.remote?'':'<p class="tiny">This listing is visible only on this device.</p>'}${r.sample?discountChoices(r):''}${departedMinutes(r)!==null?`<div class="status-box warning"><strong>${tt('This ride has departed.')}</strong>${tt('Booking is closed. If you booked it and are running late, call the driver from My trips.')}</div>`:''}<div class="price-row"><div class="price" id="booking-total">${money(r.price*Number(query.seats))}<small>${query.seats} ${Number(query.seats)===1?'person':'people'} · no platform fee</small></div><button class="button" data-request="${esc(r.id)}" ${!bookable(r)||r.seats<Number(query.seats)||r.departure<=Date.now()||bookingBlocked(r)?'disabled':''}>${r.bookingMode==='instant'?'Book at listed price':'Request '+(Number(query.seats)===1?'a seat':'seats')}</button></div>${bookable(r)?negotiationControls(r):'<p class="tiny">You cannot request a seat on your own ride.</p>'}`)}
 function negotiationControls(r){const floor=farePolicy(r.from,r.to)?.min??1;if(r.price<=floor)return '<p class="tiny">This ride is already at the minimum route price.</p>';return `<details class="negotiation-panel"><summary>Ask for a lower price</summary><p>A price offer always goes to the driver, including instant-booking rides.</p><label class="field"><span>Your offer per person (₹)</span><input id="offer-price" type="number" min="${floor}" max="${r.price-1}" step="1" value="${Math.max(floor,r.price-20)}"></label><label class="checkbox"><input id="fallback-consent" type="checkbox"><span>If the driver declines this price, I agree to ${money(r.price)} per person${r.bookingMode==='instant'?' and automatic booking at that price':' and a normal booking request at that price'}. Any selected wallet discount applies separately.</span></label><button class="button light wide" data-negotiate="${r.id}">Send price offer</button><p class="tiny">Fallback is subject to seats still being available. No payment is collected in this preview.</p></details>`}
 function negotiationSummary(t){const n=t.negotiation;return `<div class="negotiation-summary"><strong>${n.state==='pending'?'Price offer awaiting driver':n.state==='accepted'?'Your lower price was accepted':'Lower price declined'}</strong><p>Listed: ${money(n.listedPrice)} / person · Offered: ${money(n.proposedPrice)} / person</p>${n.state==='pending'?`<p>If accepted, your total is ${money(n.proposedPrice*t.seats-(t.discountPaise||0)/100)}. At the listed price, your total is ${money(n.listedPrice*t.seats-(t.discountPaise||0)/100)}. These totals include your selected credits.</p>`:''}<p>${n.state==='accepted'?'Booking confirmed at the accepted lower price.':n.state==='pending'?'If declined: '+(t.bookingMode==='instant'?'automatic booking at the original price':'normal driver-approval request at the original price')+'. You agreed to this before sending.':t.bookingMode==='instant'?'Booked at the original price under the agreed fallback.':'Original-price request still needs driver approval.'}</p></div>`}
 function mergeRemoteRides(){const me=backend.userId();searchCache=searchCache.map(r=>({...r,mine:!!me&&r.driverId===me}));rides=[...myRemoteRides,...searchCache.filter(x=>!myRemoteRides.some(m=>m.id===x.id))]}
@@ -482,6 +482,8 @@ async function onRemoteEvent(kind,row){
   return;
  }
  if(kind==='notification'&&row.kind==='message'&&$('#chat')?.dataset.booking===row.booking_id)return;
+ if(kind==='notification'&&row.kind==='call'){void incomingCall(row.booking_id);return}
+ if(kind==='notification'&&String(row.kind).startsWith('support')){toast(row.title);if(view==='ticket'){void backend.myTickets().then(x=>{supportCache=x;render()})}else if($('#ticket-list')){$('#ticket-list').dataset.loaded='';void loadTickets()}return}
  if(kind==='notification'){
   toast(row.title);
   notifyUser(row.title);
@@ -522,7 +524,7 @@ async function refreshRemote(){
 }
 async function remoteDo(work,ok){try{const out=await work();if(ok)toast(ok);await refreshRemote();return out}catch(e){toast(e.message);return null}}
 async function remoteRequest(r,offerPrice,fallbackConsent){if(needSignIn())return;const blocked=bookingBlocked(r);if(blocked){toast(blocked);return}const b=await remoteDo(()=>backend.requestBooking(r.id,Number(query.seats),offerPrice,fallbackConsent));if(!b)return;await remoteSearch();closeModal();current=b.id;view='detail';render();window.scrollTo(0,0);toast(b.status==='confirmed'?'Booking confirmed! Your seat is reserved.':offerPrice?'Price offer sent to the driver.':'Request sent. The driver will respond soon.')}
-function requestSeat(id,offerPrice=null,fallbackConsent=false){if(REMOTE){const r=rides.find(x=>x.id===id);if(r)remoteRequest(r,offerPrice,fallbackConsent);return}const r=rides.find(x=>x.id===id);if(!r||!bookable(r)||r.seats<Number(query.seats)||r.departure<=Date.now()){toast('This ride is no longer available.');return}{const blocked=bookingBlocked(r);if(blocked){toast(blocked);return}}const mySeat=canJoin(capacityOf(r),onboardFor(r),{gender:memberProfile.gender,seats:Number(query.seats)}).seat;if(trips.some(t=>t.rideId===id&&!['cancelled','declined'].includes(t.status))){toast('You already have an active request for this ride.');return}try{chooseDiscount(requestedDiscount,availableBalance(ledger,trips),r.price*Number(query.seats)*100)}catch(e){toast(e.message);return}let terms;try{terms=requestTerms(r,Number(query.seats),{offerPrice,fallbackConsent})}catch(err){toast(err.message);return}let t={...r,discountPaise:requestedDiscount,id:uid(),rideId:r.id,gender:memberProfile.gender,seatPosition:mySeat,seats:Number(query.seats),...terms,sharing:false,driverPickup:null,passengerPickup:null,createdAt:Date.now()};if(t.bookingMode==='instant'&&!t.negotiation){try{const index=rides.findIndex(x=>x.id===r.id);const result=confirmListedBooking(t,rides[index]);const nextLedger=debitDiscount(ledger,result.trip);rides[index]=result.ride;ledger=nextLedger;t=result.trip}catch(err){toast(err.message);return}}trips.unshift(t);persist();closeModal();current=t.id;view='detail';role='passenger';clock='actual';render();window.scrollTo(0,0);toast(t.status==='confirmed'?'Instant preview booking confirmed.':t.negotiation?'Price offer sent to Driver preview.':'Preview request saved. Try accepting it in Driver view.');}
+function requestSeat(id,offerPrice=null,fallbackConsent=false){if(REMOTE&&!memberProfile.phone){requirePhone();return}if(REMOTE){const r=rides.find(x=>x.id===id);if(r)remoteRequest(r,offerPrice,fallbackConsent);return}const r=rides.find(x=>x.id===id);if(!r||!bookable(r)||r.seats<Number(query.seats)||r.departure<=Date.now()){toast('This ride is no longer available.');return}{const blocked=bookingBlocked(r);if(blocked){toast(blocked);return}}const mySeat=canJoin(capacityOf(r),onboardFor(r),{gender:memberProfile.gender,seats:Number(query.seats)}).seat;if(trips.some(t=>t.rideId===id&&!['cancelled','declined'].includes(t.status))){toast('You already have an active request for this ride.');return}try{chooseDiscount(requestedDiscount,availableBalance(ledger,trips),r.price*Number(query.seats)*100)}catch(e){toast(e.message);return}let terms;try{terms=requestTerms(r,Number(query.seats),{offerPrice,fallbackConsent})}catch(err){toast(err.message);return}let t={...r,discountPaise:requestedDiscount,id:uid(),rideId:r.id,gender:memberProfile.gender,seatPosition:mySeat,seats:Number(query.seats),...terms,sharing:false,driverPickup:null,passengerPickup:null,createdAt:Date.now()};if(t.bookingMode==='instant'&&!t.negotiation){try{const index=rides.findIndex(x=>x.id===r.id);const result=confirmListedBooking(t,rides[index]);const nextLedger=debitDiscount(ledger,result.trip);rides[index]=result.ride;ledger=nextLedger;t=result.trip}catch(err){toast(err.message);return}}trips.unshift(t);persist();closeModal();current=t.id;view='detail';role='passenger';clock='actual';render();window.scrollTo(0,0);toast(t.status==='confirmed'?'Instant preview booking confirmed.':t.negotiation?'Price offer sent to Driver preview.':'Preview request saved. Try accepting it in Driver view.');}
 function applyTrip(next){trips=trips.map(t=>t.id===next.id?next:t);persist();render()}
 function tripAction(action){const t=trips.find(x=>x.id===current);if(!t)return;if(t.remote){const map={'accept-trip':['accept','Booking accepted.'],'accept-offer':['accept_offer','Offer accepted.'],'decline-offer':['decline_offer','Price offer declined.'],'decline-trip':['decline','Booking declined.']};if(map[action]){remoteDo(()=>backend.respondBooking(t.id,map[action][0]),map[action][1]);return}if(action==='complete-trip'){remoteDo(()=>backend.completeBooking(t.id),'Trip completed.');return}if(action==='toggle-sharing'){remoteDo(()=>backend.setSharing(t.rideId,!t.sharing),t.sharing?'Sharing stopped.':'Live location sharing started.');return}}try{if(['accept-trip','accept-offer','decline-offer','decline-trip','complete-trip'].includes(action)&&role!=='driver')throw new Error('Use Driver view for this action.');if(['accept-trip','accept-offer','decline-offer'].includes(action)){const i=rides.findIndex(r=>r.id===t.rideId);if(i<0)throw new Error('Ride no longer available.');const result=action==='accept-offer'?acceptPriceOffer(t,rides[i]):action==='decline-offer'?declinePriceOffer(t,rides[i]):confirmListedBooking(t,rides[i]);ledger=result.trip.status==='confirmed'?debitDiscount(ledger,result.trip):ledger;rides[i]=result.ride;applyTrip(result.trip);toast(result.trip.status==='confirmed'?'Preview booking confirmed at '+money(result.trip.price)+' per person.':'Price offer declined. Original-price booking still needs driver approval.');}else if(action==='toggle-sharing'){if(role!=='driver'||!trackingAllowed(t,nowFor(t)))throw new Error('Sharing is outside the allowed window.');if(t.sharing){applyTrip({...t,sharing:false});toast('Preview sharing stopped.')}else openModal('<div class="modal-icon">'+icon('pin')+'</div><h2 id="modal-title">Share for this journey?</h2><p>This preview will display a simulated driver position. It does not access your GPS or share data with another device.</p><p>In the live app, location permission and a confirmed passenger will be required. Sharing ends when the trip is completed or cancelled.</p><button class="button wide" data-action="consent-sharing">Start preview sharing</button>');}else if(action==='cancel-trip'){openModal('<h2 id="modal-title">Cancel this preview trip?</h2><p>Your seat will be released if the request was accepted. Location sharing will stop.</p><div class="actions"><button class="button danger" data-action="confirm-cancel">Cancel trip</button><button class="button light" data-action="close">Keep trip</button></div>')}else {const move=action==='decline-trip'?'decline':'complete';applyTrip(transition(t,move));toast(move==='decline'?'Request declined.':'Journey completed. Sharing is off.')}}catch(e){toast(e.message)}}
 function pickupModal(){const t=trips.find(x=>x.id===current);if(!t||!pickupDue(t,role,nowFor(t)))return;prompted.add(`${t.id}|${role}`);openModal(`<div class="modal-icon">${icon('car')}</div><span class="pill">${role==='driver'?'Driver confirmation':'Passenger confirmation'}</span><h2 id="modal-title">${role==='driver'?'Have you picked up your passenger?':'Has your driver picked you up?'}</h2><p>${role==='driver'?'Confirm whether your passenger is in the car.':'Confirm whether your driver has picked you up.'} The other person answers separately.</p><div class="actions"><button class="button" data-pickup="yes">Yes, picked up</button><button class="button light" data-pickup="no">Not picked up</button></div><p class="tiny">Local preview only. No message is sent.</p>`)}
@@ -579,7 +581,7 @@ function requirePhone(){
  if(!REMOTE||memberProfile.phone||signedOut()||$('#modal').open)return;
  profileModal();
  const f=$('#profile-form');
- if(f)f.insertAdjacentHTML('afterbegin',`<div class="status-box warning"><strong>${tt('Add your mobile number to continue')}</strong>${tt('Drivers and passengers need it to reach each other on the day of the ride.')}</div>`);
+ if(f)f.insertAdjacentHTML('afterbegin',`<div class="status-box warning"><strong>${tt('Add your mobile number to continue')}</strong>${tt('Drivers and passengers need it to reach each other on the day of the ride.')}${memberProfile.gender==='female'?' 🔒 '+tt('Your number is never shown to anyone. Calls with you always happen privately inside the app.'):''}</div>`);
 }
 function profileModal(){
  const user=signedInUser;
@@ -835,7 +837,7 @@ if(e.target.id==='otp-form'){e.preventDefault();const code=new FormData(e.target
  query={...next,filter:'all'};
  void showResults();
  return;
-}if(e.target.id==='publish-form'){e.preventDefault();void submitRide(e.target)}});
+}if(e.target.id==='publish-form'){e.preventDefault();if(REMOTE&&!memberProfile.phone){requirePhone();return}void submitRide(e.target)}});
 async function submitRide(form){
  if(needSignIn()||publishStep!==1)return;
  const data=Object.fromEntries(new FormData(form));
@@ -1000,7 +1002,7 @@ async function remoteVerificationModal(){
   </div>
   ${card('licence')}${card('aadhaar')}
   <p class="tiny">${tt('Documents are private. Only you and the RideAlong review team can see them.')}</p>
-  ${memberProfile.isSupport?'<a class="button wide" href="review.html" target="_blank" rel="noopener">Open Reviewer Console</a><button class="button light wide" data-action="verify-queue">Quick review queue</button>':''}`);
+`);
 }
 async function submitVerification(form){
  const f=new FormData(form),btn=form.querySelector('[type=submit]'),err=form.querySelector('.verify-error');
@@ -1013,32 +1015,8 @@ async function submitVerification(form){
   remoteVerificationModal();
  }catch(e){err.textContent=e.message;btn.disabled=false;btn.textContent=tt('Upload for review')}
 }
-async function verificationQueueModal(){
- let list=[];
- try{list=await backend.pendingVerifications()}catch(err){toast(err.message);return}
- openModal(`<h2 id="modal-title">Review queue</h2>${list.length?list.map(d=>`<section class="verify-doc" data-no-tr>
-   <div class="flex-between"><strong>${DOC_LABELS[d.doc_type]}</strong>${namesMatch(d.name_on_document,d.account_name)?'':'<span class="pill orange">Name changed since upload</span>'}</div>
-   <p>Account name: <b>${esc(d.account_name)}</b></p>
-   <p class="tiny">Open the document and approve only if the name printed on it matches this account name.</p>
-   <div class="actions"><button class="button small light" data-doc-view="${esc(d.file_path)}">View document</button>
-   <button class="button small" data-review="${d.id}" data-approve="1">Approve</button>
-   <button class="button small danger" data-review="${d.id}" data-approve="0">Reject</button></div>
-   <input class="reject-reason" data-for="${d.id}" placeholder="Reason if rejecting (e.g. photo unclear)" maxlength="160">
-  </section>`).join(''):'<p>No documents waiting for review.</p>'}`);
-}
 document.addEventListener('submit',e=>{if(e.target.classList?.contains('verify-form')){e.preventDefault();void submitVerification(e.target)}});
-document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-doc-view],[data-review],[data-action="verify-queue"]');if(!b)return;
- if(b.dataset.action==='verify-queue'){e.stopPropagation();void verificationQueueModal();return}
- if(b.dataset.docView){try{window.open(await backend.documentUrl(b.dataset.docView),'_blank','noopener')}catch(err){toast(err.message)}return}
- if(b.dataset.review){
-  const approve=b.dataset.approve==='1';
-  const reason=document.querySelector(`.reject-reason[data-for="${b.dataset.review}"]`)?.value||null;
-  b.disabled=true;
-  try{await backend.reviewVerification(Number(b.dataset.review),approve,reason);toast(approve?'Approved.':'Rejected.');void verificationQueueModal()}
-  catch(err){toast(err.message);b.disabled=false}
- }
-},true);
+
 
 
 // ---------------------------------------------------------------- call + chat for a booking
@@ -1049,10 +1027,11 @@ function contactCard(t){
  return `<div class="side-card contact-card">
   <h3>${tt('Contact')} ${esc(t.myRole==='driver'?t.passengerName:t.driver)}</h3>
   ${canCall?liveSafetyBar(t):''}
- ${canCall?`<button class="button wide call-button" data-action="call-contact">📞 ${tt('Call')} ${other}</button>`:`<p class="tiny">${tt('Calling opens once the booking is confirmed.')}</p>`}
+ ${canCall?`<button class="button wide call-button" data-action="call-contact">📞 ${tt('Call')} ${other}${t.myRole==='driver'&&t.gender==='female'?` <small class="call-private">🔒 ${tt('private call · her number stays hidden')}</small>`:''}</button>`:`<p class="tiny">${tt('Calling opens once the booking is confirmed.')}</p>`}
   ${canChat?`<div class="chat" id="chat" data-booking="${esc(t.id)}"><div class="chat-list" id="chat-list"><p class="tiny">${tt('Loading messages…')}</p></div>
    <div class="typing" id="typing" hidden>${esc(t.myRole==='driver'?t.passengerName:t.driver)} ${tt('is typing…')}</div>
    <form id="chat-form" class="chat-form"><input name="body" maxlength="500" placeholder="${tt('Write a message')}" autocomplete="off" required><button class="button small" type="submit">${tt('Send')}</button></form></div>`:''}
+ <button class="subtle-link report-link" data-action="report-user">🚩 ${tt('Report a problem')}</button>
  </div>`;
 }
 async function loadChat(){
@@ -1074,16 +1053,7 @@ document.addEventListener('submit',async e=>{
  const btn=e.target.querySelector('button');btn.disabled=true;
  try{await backend.sendMessage($('#chat').dataset.booking,body);input.value='';await loadChat()}catch(err){toast(err.message)}finally{btn.disabled=false;input.focus()}
 });
-document.addEventListener('click',async e=>{
- if(!e.target.closest('[data-action="call-contact"]'))return;
- e.stopPropagation();
- const t=trips.find(x=>x.id===current);if(!t)return;
- try{
-  const c=await backend.tripContact(t.id);
-  if(!c?.phone){toast(tt('This person has not added a phone number yet. Send a message instead.'));return}
-  location.href='tel:'+c.phone;
- }catch(err){toast(err.message)}
-},true);
+
 // keep chat and departed labels fresh
 new MutationObserver(()=>{if($('#chat')&&!$('#chat').dataset.loaded){$('#chat').dataset.loaded='1';void loadChat()}}).observe(document.getElementById('app'),{childList:true,subtree:true});
 setInterval(()=>{if(signedOut())return;if(view==='results'&&!$('#modal').open)render();if($('#chat'))void loadChat()},30000);
@@ -1132,9 +1102,11 @@ async function ensurePush(){
   const {registerPush}=await import('./native-push.js');
   await registerPush({
    onToken:t=>{localStorage.setItem('ra-push-token',t);backend.savePushToken(t).catch(e=>console.warn('push token save failed',e))},
-   onForeground:d=>{toast(`🔔 ${d.title||'RideAlong'}${d.body?' — '+d.body:''}`);void refreshRemote().then(refreshChatSummary);if(view==='chat'&&$('#chat'))void loadChat()},
+   onForeground:d=>{if(d.kind==='call'&&d.booking_id){void incomingCall(d.booking_id);return}toast(`🔔 ${d.title||'RideAlong'}${d.body?' — '+d.body:''}`);void refreshRemote().then(refreshChatSummary);if(view==='chat'&&$('#chat'))void loadChat()},
    onOpen:async d=>{
+    if(String(d.kind||'').startsWith('support')){navigate('support');return}
     if(!d.booking_id){navigate('trips');return}
+    if(d.kind==='call'){void incomingCall(d.booking_id);return}
     await refreshRemote();
     const t=trips.find(x=>x.id===d.booking_id);
     if(!t){navigate('trips');return}
@@ -1346,3 +1318,243 @@ async function maybeAskLocation(){
 }
 let lastRideCheck=0;
 setTimeout(maybeAskLocation,4000);setInterval(maybeAskLocation,20000);
+
+// ---------------------------------------------------------------- trust profile + report a problem
+const initialsOf=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const stars=r=>{const f=Math.round(r||0);return '★'.repeat(f)+'☆'.repeat(5-f)};
+async function trustModal(userId){
+ let p;try{p=await backend.trustProfile(userId)}catch(err){toast(err.message);return}
+ if(!p)return;
+ const badges=[p.verified?`<span class="tb ok">✅ ${tt('Verified driver')}</span>`:p.id_verified?`<span class="tb ok">🪪 ${tt('ID verified')}</span>`:`<span class="tb">${tt('Not verified yet')}</span>`,
+  p.trips>=10?`<span class="tb gold">🏅 ${tt('Experienced')}</span>`:'',p.rating>=4.5&&p.rating_count>=3?`<span class="tb gold">⭐ ${tt('Top rated')}</span>`:''].join('');
+ openModal(`<div class="trust-modal"><div class="trust-head"><div class="avatar big">${esc(initialsOf(p.name))}</div><div><h2 id="modal-title">${esc(p.name)}</h2><p class="tiny">${tt('Member since')} ${esc(p.member_since)}</p></div></div>
+ <div class="trust-badges">${badges}</div>
+ <div class="trust-stats"><div><strong>${p.rating!=null?p.rating:'—'}</strong><span>${p.rating!=null?stars(p.rating):tt('No ratings yet')}</span><small>${p.rating_count} ${tt('ratings')}</small></div>
+ <div><strong>${p.trips}</strong><span>${tt('Trips done')}</span></div><div><strong>${p.rides_offered}</strong><span>${tt('Rides offered')}</span></div></div>
+ <h3>${tt('What riders say')}</h3>${p.reviews.length?p.reviews.map(r=>`<div class="trust-review"><div class="flex-between"><b>${esc(r.by)}</b><span class="stars">${stars(r.rating)}</span></div><p>${esc(r.comment)}</p></div>`).join(''):`<p class="tiny">${tt('No reviews yet.')}</p>`}</div>`);
+}
+const REPORT_REASONS=[['unsafe','Felt unsafe'],['harassment','Harassment'],['rash_driving','Rash driving'],['rude','Rude behaviour'],['no_show','Did not show up'],['fake_profile','Fake profile'],['other','Something else']];
+function reportModal(t){
+ openModal(`<div class="report-modal"><h2 id="modal-title">🚩 ${tt('Report a problem')}</h2><p>${tt('Tell the RideAlong team what happened. It stays private; the other person is not told who reported.')}</p>
+ <form id="report-form" data-booking="${esc(t.id)}"><div class="report-reasons">${REPORT_REASONS.map(([k,l],i)=>`<label class="chip"><input type="radio" name="reason" value="${k}" ${i===0?'checked':''}> ${tt(l)}</label>`).join('')}</div>
+ <textarea name="details" maxlength="600" rows="3" placeholder="${tt('What happened? (optional)')}"></textarea>
+ <button class="button wide" type="submit">${tt('Send report')}</button><button class="button light wide" type="button" data-action="trip-support">📎 ${tt('Contact support with evidence (extra money, refund…)')}</button><p class="tiny">${tt('In danger? Use SOS or call 112.')}</p></form></div>`);
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='report-form')return;e.preventDefault();
+ const f=e.target,btn=f.querySelector('[type=submit]');btn.disabled=true;
+ try{await backend.reportUser(f.dataset.booking,f.elements.reason.value,f.elements.details.value);closeModal();toast(tt('Report sent. Our team will look into it.'))}catch(err){toast(err.message);btn.disabled=false}
+});
+document.addEventListener('click',e=>{
+ const tr=e.target.closest('[data-trust]');if(tr&&tr.dataset.trust){e.stopPropagation();void trustModal(tr.dataset.trust);return}
+ const rp=e.target.closest('[data-action="report-user"]');if(rp){e.stopPropagation();e.preventDefault();const t=trips.find(x=>x.id===current);if(t)reportModal(t)}
+},true);
+
+// ---------------------------------------------------------------- in-app voice calls (your number is never shared)
+const ICE=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}];
+let call=null;
+function callUI(name,status){
+ openModal(`<div class="call-modal"><div class="call-avatar">${esc(initialsOf(name))}<i></i></div><h2 id="modal-title">${esc(name)}</h2>
+  <p class="call-status" id="call-status">${status}</p><p class="call-timer" id="call-timer"></p>
+  <div class="call-actions" id="call-actions"></div><p class="tiny">🔒 ${tt('Private call through RideAlong. Your phone number is not shared.')}</p><audio id="call-audio" autoplay playsinline></audio></div>`);
+}
+function callButtons(kind){
+ const a=$('#call-actions');if(!a)return;
+ a.innerHTML=kind==='incoming'?`<button class="call-btn decline" data-call="decline">✕<span>${tt('Decline')}</span></button><button class="call-btn accept" data-call="accept">📞<span>${tt('Answer')}</span></button>`
+  :`<button class="call-btn mute ${call?.muted?'on':''}" data-call="mute">${call?.muted?'🔇':'🎙️'}<span>${call?.muted?tt('Unmute'):tt('Mute')}</span></button><button class="call-btn decline" data-call="hangup">✕<span>${tt('End')}</span></button>`;
+}
+const setStatus=t=>{const el=$('#call-status');if(el)el.textContent=t};
+function endCall(msg,notify=true){
+ if(!call)return;const c=call;call=null;
+ if(notify)try{c.ch.send('hangup')}catch{}
+ clearInterval(c.ringT);clearInterval(c.timerT);clearTimeout(c.noAns);
+ try{c.pc?.close()}catch{}try{c.stream?.getTracks().forEach(t=>t.stop())}catch{}
+ setTimeout(()=>c.ch.close(),500);
+ setStatus(msg||tt('Call ended'));const a=$('#call-actions');if(a)a.innerHTML=`<button class="button light wide" data-action="close">${tt('Close')}</button>`;
+ setTimeout(()=>{if(!call&&$('.call-modal'))closeModal()},2500);
+}
+async function getMic(){
+ if(!navigator.mediaDevices?.getUserMedia)throw new Error(tt('Calling is not supported on this device.'));
+ return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+}
+function makePeer(){
+ const pc=new RTCPeerConnection({iceServers:ICE});
+ pc.onicecandidate=e=>{if(e.candidate&&call)call.ch.send('ice',{c:e.candidate.toJSON()})};
+ pc.ontrack=e=>{const a=$('#call-audio');if(a){a.srcObject=e.streams[0];a.play?.().catch(()=>{})}};
+ pc.onconnectionstatechange=()=>{
+  if(!call)return;const st=pc.connectionState;
+  if(st==='connected'&&!call.startedAt){call.startedAt=Date.now();clearTimeout(call.noAns);setStatus(tt('Connected'));call.timerT=setInterval(()=>{const s=Math.floor((Date.now()-call.startedAt)/1000),el=$('#call-timer');if(el)el.textContent=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`},1000)}
+  if(st==='failed')endCall(tt('Could not connect. Try again or send a message.'));
+  if(st==='disconnected')setStatus(tt('Reconnecting…'));
+ };
+ return pc;
+}
+async function addIce(c){try{await call.pc.addIceCandidate(c)}catch{}}
+async function startOutgoingCall(t){
+ if(call){toast(tt('A call is already running.'));return}
+ const name=t.myRole==='driver'?t.passengerName:t.driver;
+ callUI(name,tt('Calling…'));
+ call={booking:t.id,role:'caller',pending:[]};callButtons('outgoing');
+ try{call.stream=await getMic()}catch(err){endCall(tt('Allow microphone to make calls.'),false);return}
+ call.ch=backend.callChannel(t.id,async m=>{
+  if(!call)return;
+  if(m.t==='accept'){clearInterval(call.ringT);setStatus(tt('Connecting…'));call.pc=makePeer();call.stream.getTracks().forEach(tr=>call.pc.addTrack(tr,call.stream));const o=await call.pc.createOffer();await call.pc.setLocalDescription(o);call.ch.send('offer',{sdp:o})}
+  if(m.t==='answer'&&call.pc){await call.pc.setRemoteDescription(m.sdp);call.pending.splice(0).forEach(addIce)}
+  if(m.t==='ice'){if(call.pc?.remoteDescription)addIce(m.c);else call.pending.push(m.c)}
+  if(m.t==='ringing')setStatus(tt('Ringing…'));
+  if(m.t==='decline')endCall(tt('Call declined'),false);
+  if(m.t==='hangup')endCall(tt('Call ended'),false);
+ });
+ try{await backend.startCall(t.id)}catch(err){endCall(err.message,false);return}
+ call.ch.send('ring',{name:memberProfile?.name||''});call.ringT=setInterval(()=>call?.ch.send('ring',{name:memberProfile?.name||''}),2500);
+ call.noAns=setTimeout(()=>{if(call&&!call.startedAt)endCall(tt('No answer. Send a message instead.'))},45000);
+}
+async function incomingCall(bookingId){
+ if(call)return;
+ await refreshRemote().catch(()=>{});
+ const t=trips.find(x=>x.id===bookingId);if(!t)return;
+ const name=t.myRole==='driver'?t.passengerName:t.driver;
+ call={booking:bookingId,role:'callee',pending:[]};
+ callUI(name,tt('Incoming call…'));callButtons('incoming');
+ if(navigator.vibrate)navigator.vibrate([600,300,600,300,600]);
+ call.ch=backend.callChannel(bookingId,async m=>{
+  if(!call)return;
+  if(m.t==='ring'&&!call.answered)call.ch.send('ringing');
+  if(m.t==='offer'&&call.pc){await call.pc.setRemoteDescription(m.sdp);const a=await call.pc.createAnswer();await call.pc.setLocalDescription(a);call.ch.send('answer',{sdp:a});call.pending.splice(0).forEach(addIce)}
+  if(m.t==='ice'){if(call.pc?.remoteDescription)addIce(m.c);else call.pending.push(m.c)}
+  if(m.t==='hangup')endCall(tt('Call ended'),false);
+ });
+ call.noAns=setTimeout(()=>{if(call&&!call.answered)endCall(tt('Missed call'),false)},45000);
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-call],[data-action="call-contact"],[data-action="call-inapp"]');if(!b)return;
+ if(b.dataset.action==='call-inapp'){const t=trips.find(x=>x.id===current);closeModal();if(t)setTimeout(()=>startOutgoingCall(t),150);return}
+ e.stopPropagation();e.preventDefault();
+ if(b.dataset.action==='call-contact'){
+  const t=trips.find(x=>x.id===current);if(!t)return;
+  try{
+   const c=await backend.tripContact(t.id);
+   if(c?.private_call){void startOutgoingCall(t);return}
+   if(memberProfile?.gender==='female'){
+    openModal(`<div class="call-choice"><h2 id="modal-title">📞 ${tt('Call')} ${esc(c.name)}</h2>
+     <button class="button wide" data-action="call-inapp">🔒 ${tt('Private call in the app')}<small>${tt('Your number stays hidden')}</small></button>
+     ${c.phone?`<a class="button light wide" href="tel:${esc(c.phone)}">📱 ${tt('Phone call')} · ${esc(c.phone)}<small>${tt('He will see your number')}</small></a>`:''}</div>`);
+    return;
+   }
+   if(!c?.phone){toast(tt('This person has not added a phone number yet. Send a message instead.'));return}
+   location.href='tel:'+c.phone;
+  }catch(err){toast(err.message)}
+  return;
+ }
+ const a=b.dataset.call;if(!call)return;
+ if(a==='decline'){call.ch.send('decline');endCall(tt('Call declined'),false)}
+ if(a==='hangup')endCall();
+ if(a==='mute'){call.muted=!call.muted;call.stream?.getAudioTracks().forEach(tr=>tr.enabled=!call.muted);callButtons('outgoing')}
+ if(a==='accept'){
+  clearTimeout(call.noAns);call.answered=true;setStatus(tt('Connecting…'));
+  try{call.stream=await getMic()}catch{endCall(tt('Allow microphone to answer calls.'));return}
+  call.pc=makePeer();call.stream.getTracks().forEach(tr=>call.pc.addTrack(tr,call.stream));
+  callButtons('outgoing');call.ch.send('accept');
+  call.noAns=setTimeout(()=>{if(call&&!call.startedAt)endCall(tt('Could not connect. Try again or send a message.'))},30000);
+ }
+},true);
+
+// ---------------------------------------------------------------- Help & Support (tickets with evidence)
+const SUPPORT_CATS=[['extra_money','💸','Driver asked for extra money'],['safety','🛡️','Safety concern'],['driver','🚗','Problem with driver'],['passenger','🧍','Problem with passenger'],['refund','↩️','Refund / payment'],['app_problem','📱','App not working'],['account','👤','Account & verification'],['other','💬','Something else']];
+const catLabel=k=>{const c=SUPPORT_CATS.find(x=>x[0]===k);return c?c[1]+' '+tt(c[2]):k};
+const TICKET_STATUS={waiting_agent:['orange','Waiting for support'],waiting_user:['live-pill','Support replied'],resolved:['neutral','Resolved']};
+let supportCache=[],ticketId=null,ticketMsgs=[];
+function supportView(){
+ return `<div class="shell support-shell"><div class="page-head"><div class="eyebrow">🎧 ${tt('Help & Support')}</div><h1>${tt('How can we help?')}</h1>
+ <p>${tt('Tell us what happened and attach photos, videos, screenshots or any file. A support agent will reply here — you get a notification. We usually reply within 2 hours (8 am – 10 pm).')}</p></div>
+ <button class="button wide" data-action="ticket-new">➕ ${tt('New support request')}</button>
+ <h2 class="support-h">${tt('Your requests')}</h2><div id="ticket-list" class="ticket-list"><p class="tiny">${tt('Loading…')}</p></div>
+ <div class="support-help"><b>🆘 ${tt('In danger right now?')}</b> ${tt('Use SOS on your trip or call')} <a href="tel:112">112</a>.</div></div>`;
+}
+async function loadTickets(){
+ const box=$('#ticket-list');if(!box)return;
+ try{supportCache=await backend.myTickets()}catch(err){box.innerHTML=`<p class="form-error">${esc(err.message)}</p>`;return}
+ if(!$('#ticket-list'))return;
+ box.innerHTML=supportCache.length?supportCache.map(t=>{const [cls,label]=TICKET_STATUS[t.status]||['neutral',t.status];
+  return `<button class="ticket-row" data-ticket="${t.id}"><span class="ticket-top"><b>#${t.id} · ${esc(t.subject)}</b><span class="pill ${cls}">${tt(label)}</span></span>
+   <small>${esc(catLabel(t.category))} · ${tt('updated')} ${new Date(t.updated_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:true})}</small></button>`}).join('')
+  :`<div class="empty-state"><p>${tt('No requests yet.')}</p></div>`;
+}
+function ticketView(){
+ const t=supportCache.find(x=>x.id===ticketId);
+ if(!t){view='support';return supportView()}
+ const [cls,label]=TICKET_STATUS[t.status]||['neutral',t.status];
+ return `<div class="shell support-shell"><button class="button light small" data-view="support">← ${tt('All requests')}</button>
+ <div class="ticket-head"><div><h1>#${t.id} · ${esc(t.subject)}</h1><p class="tiny">${esc(catLabel(t.category))}</p></div><span class="pill ${cls}">${tt(label)}</span></div>
+ ${t.status==='resolved'&&t.resolution?`<div class="status-box"><strong>✅ ${tt('Resolution')}</strong>${esc(t.resolution)}</div>`:t.status==='waiting_agent'?`<div class="status-box warning"><strong>⏳ ${tt('A support agent will reply soon')}</strong>${tt('Usually within 2 hours (8 am – 10 pm). You will get a notification.')}</div>`:''}
+ <div class="ticket-thread" id="ticket-thread"><p class="tiny">${tt('Loading…')}</p></div>
+ <form id="ticket-reply" class="ticket-reply"><textarea name="body" rows="2" maxlength="2000" placeholder="${t.status==='resolved'?tt('Still need help? Reply to reopen.'):tt('Add more details…')}"></textarea>
+ <div class="ticket-reply-row"><label class="button light small file-pick">📎 ${tt('Attach')}<input type="file" name="files" multiple hidden></label><span class="tiny pick-count"></span><button class="button small" type="submit">${tt('Send')}</button></div></form></div>`;
+}
+async function renderAttachments(list){
+ if(!list?.length)return '';
+ const items=await Promise.all(list.map(async p=>{let url='#';try{url=await backend.evidenceUrl(p)}catch{}
+  const name=p.split('/').pop().replace(/^\d+-[a-z0-9]{5}-/,'');
+  return /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(p)?`<a href="${url}" target="_blank" rel="noopener" class="att img"><img src="${url}" alt="${esc(name)}" loading="lazy"></a>`
+   :/\.(mp4|mov|3gp|webm|mkv)$/i.test(p)?`<video class="att vid" src="${url}" controls preload="metadata"></video>`
+   :`<a href="${url}" target="_blank" rel="noopener" class="att file">📄 ${esc(name)}</a>`}));
+ return `<div class="atts">${items.join('')}</div>`;
+}
+async function loadThread(){
+ const box=$('#ticket-thread');if(!box||!ticketId)return;
+ try{ticketMsgs=await backend.ticketMessages(ticketId)}catch(err){box.innerHTML=`<p class="form-error">${esc(err.message)}</p>`;return}
+ const html=await Promise.all(ticketMsgs.map(async m=>`<div class="tmsg ${m.is_agent?'agent':'me'}"><div class="tmsg-who">${m.is_agent?'🎧 '+tt('RideAlong Support'):tt('You')}<time>${new Date(m.created_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:true})}</time></div>${m.body?`<p>${esc(m.body)}</p>`:''}${await renderAttachments(m.attachments)}</div>`));
+ if($('#ticket-thread'))$('#ticket-thread').innerHTML=html.join('');
+}
+async function uploadAll(files,statusEl){
+ const out=[];let i=0;
+ for(const f of files){i++;if(statusEl)statusEl.textContent=`${tt('Uploading')} ${i}/${files.length}…`;out.push(await backend.uploadEvidence(f))}
+ return out;
+}
+function newTicketModal(bookingId=null){
+ const recent=trips.filter(t=>t.remote).slice(0,8);
+ openModal(`<div class="ticket-modal"><h2 id="modal-title">🎧 ${tt('New support request')}</h2>
+ <form id="ticket-form"><p class="label">${tt('What is it about?')}</p><div class="cat-grid">${SUPPORT_CATS.map(([k,i,l],n)=>`<label class="cat"><input type="radio" name="category" value="${k}" ${n===0?'checked':''}><span>${i}</span>${tt(l)}</label>`).join('')}</div>
+ <label class="label">${tt('Which trip? (optional)')}<select name="booking"><option value="">${tt('Not about a trip')}</option>${recent.map(t=>`<option value="${esc(t.id)}" ${t.id===bookingId?'selected':''}>${esc(t.from)} → ${esc(t.to)} · ${dateLabel(t.date)} · ${esc(t.myRole==='driver'?t.passengerName:t.driver)}</option>`).join('')}</select></label>
+ <label class="label">${tt('Short title')}<input name="subject" maxlength="120" required placeholder="${tt('e.g. Driver asked ₹200 extra')}"></label>
+ <label class="label">${tt('What happened?')}<textarea name="body" rows="4" maxlength="2000" required placeholder="${tt('Tell us the details: when, how much, what was said…')}"></textarea></label>
+ <label class="evidence-pick">📎 ${tt('Add evidence from gallery or files')}<small>${tt('Photos, videos, screenshots, PDFs, audio — up to 6 files, 25 MB each')}</small><input type="file" name="files" multiple hidden></label>
+ <div class="pick-list" id="pick-list"></div><p class="form-error" id="ticket-err"></p>
+ <button class="button wide" type="submit">${tt('Send to support')}</button></form></div>`);
+}
+document.addEventListener('change',e=>{
+ if(e.target.name!=='files'||e.target.type!=='file')return;
+ const files=[...e.target.files].slice(0,6),form=e.target.closest('form');
+ if(e.target.files.length>6)toast(tt('Only the first 6 files will be attached.'));
+ const list=form.querySelector('#pick-list')||form.querySelector('.pick-count');
+ if(list)list.innerHTML=files.map(f=>`<span class="pick">${/^image\//.test(f.type)?'🖼️':/^video\//.test(f.type)?'🎬':'📄'} ${esc(f.name)} <small>${(f.size/1048576).toFixed(1)} MB</small></span>`).join('');
+});
+document.addEventListener('submit',async e=>{
+ const f=e.target;if(f.id!=='ticket-form'&&f.id!=='ticket-reply')return;e.preventDefault();
+ const btn=f.querySelector('[type=submit]'),files=[...(f.elements.files?.files||[])].slice(0,6),err=f.querySelector('#ticket-err');
+ btn.disabled=true;const old=btn.textContent;
+ try{
+  const paths=files.length?await uploadAll(files,btn):[];
+  if(f.id==='ticket-form'){
+   const id=await backend.createTicket({category:f.elements.category.value,subject:f.elements.subject.value,body:f.elements.body.value,bookingId:f.elements.booking.value,files:paths});
+   closeModal();toast(tt('Request sent. Support will reply here.'));
+   supportCache=await backend.myTickets();ticketId=id;view='ticket';history.pushState(null,'','#ticket');render();
+  }else{
+   await backend.ticketReply(ticketId,f.elements.body.value,paths);
+   supportCache=await backend.myTickets();render();
+  }
+ }catch(ex){if(err)err.textContent=ex.message;else toast(ex.message);btn.disabled=false;btn.textContent=old}
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-action="ticket-new"],[data-action="help-support"],[data-action="trip-support"],[data-ticket]');if(!b)return;
+ e.stopPropagation();e.preventDefault();
+ if(b.dataset.ticket){ticketId=Number(b.dataset.ticket);view='ticket';history.pushState(null,'','#ticket');render();window.scrollTo({top:0});return}
+ if(b.dataset.action==='help-support'){navigate('support');return}
+ if(b.dataset.action==='trip-support'){closeModal();newTicketModal(current);return}
+ newTicketModal();
+},true);
+new MutationObserver(()=>{
+ const l=$('#ticket-list');if(l&&!l.dataset.loaded){l.dataset.loaded='1';void loadTickets()}
+ const t=$('#ticket-thread');if(t&&t.dataset.for!==String(ticketId)){t.dataset.for=String(ticketId);void loadThread()}
+}).observe(document.getElementById('app'),{childList:true,subtree:true});
