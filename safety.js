@@ -6,7 +6,7 @@ export function safetyApplies(trip,now=Date.now()){
 }
 export function openCheck(trip){return (trip.safety?.checks||[]).find(c=>!c.response&&!c.escalatedAt)||null}
 export function nextCheckAt(trip){
- const checks=trip.safety?.checks||[];const last=checks.filter(c=>c.kind!=='sos').at(-1);
+ const checks=trip.safety?.checks||[];const last=checks.filter(c=>c.kind!=='sos').slice(-1)[0];
  return last?last.sentAt+SAFETY.checkinMinutes*MIN:trip.departure;
 }
 export function addCheck(trip,kind,now=Date.now(),detail=''){

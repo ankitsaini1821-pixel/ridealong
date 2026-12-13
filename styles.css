@@ -78,8 +78,16 @@ html[lang="hi"] body{font-family:'DM Sans','Noto Sans Devanagari','Kohinoor Deva
 .email-code-actions button:disabled{color:var(--muted);cursor:default}
 
 /* Account and sign-in share RideAlong's typography and green palette. */
-body[data-auth="loading"] > :is(.header, footer, .mobile-nav),
-body[data-auth="signed-out"] > :is(.header, footer, .mobile-nav) {
+body[data-auth="loading"] > .header,
+
+/* Account and sign-in share RideAlong's typography and green palette. */
+body[data-auth="loading"] > footer,
+
+/* Account and sign-in share RideAlong's typography and green palette. */
+body[data-auth="loading"] > .mobile-nav,
+body[data-auth="signed-out"] > .header ,
+body[data-auth="signed-out"] > footer ,
+body[data-auth="signed-out"] > .mobile-nav {
   display: none;
 }
 
@@ -270,7 +278,8 @@ body[data-auth="signed-out"] > :is(.header, footer, .mobile-nav) {
 .destination-icon { background: #dfeee0; }
 .home-search-field > span:last-child { flex: 1; min-width: 0; }
 .home-field-label { display: block; color: #52665b; font-size: .82rem; margin-bottom: 3px; }
-.home-search-field :is(input,select) {
+.home-search-field input ,
+.home-search-field select {
   display: block;
   min-width: 0;
   width: 100%;
@@ -464,5 +473,7 @@ h1,h2,h3,b,strong{color:var(--ink)}
 .signin-google{background:#1e3a30!important;border-color:#2f6b55!important}
 .provider{background:#2e2b27!important;color:var(--ink)!important}.provider.google{background:#fff!important;color:#4285f4!important}
 dialog,#modal{background:var(--card)!important;color:var(--ink)!important}
-body[data-auth="loading"] > :is(.header, footer, .mobile-nav),body[data-auth="signed-out"] > :is(.header, footer, .mobile-nav){display:none!important}
+body[data-auth="loading"] > .header,
+body[data-auth="loading"] > footer,
+body[data-auth="loading"] > .mobile-nav,body[data-auth="signed-out"] > .header,body[data-auth="signed-out"] > footer,body[data-auth="signed-out"] > .mobile-nav{display:none!important}
 .signin-layout{background:var(--bg)!important}
