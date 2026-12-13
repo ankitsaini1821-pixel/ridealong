@@ -974,7 +974,7 @@ async function remoteVerificationModal(){
   </div>
   ${card('licence')}${card('aadhaar')}
   <p class="tiny">${tt('Documents are private. Only you and the RideAlong review team can see them.')}</p>
-  ${memberProfile.isSupport?'<button class="button light wide" data-action="verify-queue">Review queue (support)</button>':''}`);
+  ${memberProfile.isSupport?'<a class="button wide" href="review.html" target="_blank" rel="noopener">Open Reviewer Console</a><button class="button light wide" data-action="verify-queue">Quick review queue</button>':''}`);
 }
 async function submitVerification(form){
  const f=new FormData(form),btn=form.querySelector('[type=submit]'),err=form.querySelector('.verify-error');
