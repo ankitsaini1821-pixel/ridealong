@@ -78,6 +78,16 @@ const HI={
  'We\'re keeping the first version simple, calm and distraction-free.':'पहला वर्ज़न सरल और शांत रखा है.','Sample bus':'सैंपल बस','sample trips':'सैंपल यात्राएँ',
 };
 Object.assign(HI,{
+ 'Departed':'निकल चुकी','just now':'अभी','min ago':'मिनट पहले','This ride has departed.':'यह राइड निकल चुकी है।',
+ 'Booking is closed. If you booked it and are running late, call the driver from My trips.':'बुकिंग बंद है। अगर आपने बुक की थी और देर हो रही है, तो मेरी यात्राएँ से ड्राइवर को कॉल करें।',
+ 'Mobile number *':'मोबाइल नंबर *','Mobile number':'मोबाइल नंबर','Enter a valid 10-digit mobile number.':'सही 10 अंकों का मोबाइल नंबर डालें।',
+ 'Your number is shared only with the driver or passenger of a confirmed booking, so you can call each other.':'आपका नंबर सिर्फ़ कन्फ़र्म बुकिंग के ड्राइवर या यात्री को दिखता है, ताकि आप एक-दूसरे को कॉल कर सकें।',
+ 'Add your mobile number to continue':'आगे बढ़ने के लिए मोबाइल नंबर जोड़ें','Drivers and passengers need it to reach each other on the day of the ride.':'राइड वाले दिन ड्राइवर और यात्री को एक-दूसरे से संपर्क के लिए इसकी ज़रूरत है।',
+ 'Contact':'संपर्क करें','Call':'कॉल करें','driver':'ड्राइवर','passenger':'यात्री','Calling opens once the booking is confirmed.':'बुकिंग कन्फ़र्म होने पर कॉल कर सकेंगे।',
+ 'Loading messages…':'मैसेज लोड हो रहे हैं…','Write a message':'मैसेज लिखें','Send':'भेजें','No messages yet. Say hello!':'अभी कोई मैसेज नहीं। नमस्ते कहें!',
+ 'This person has not added a phone number yet. Send a message instead.':'इन्होंने अभी फ़ोन नंबर नहीं जोड़ा है। मैसेज भेजें।',
+});
+Object.assign(HI,{
  'Not uploaded':'अपलोड नहीं','Edit name':'नाम बदलें','Under review':'जाँच जारी','Approved':'स्वीकृत','Not approved':'स्वीकृत नहीं','Needs re-upload':'फिर से अपलोड करें',
  'Photo or PDF':'फ़ोटो या PDF','masked Aadhaar (only last 4 digits visible)':'मास्क्ड आधार (सिर्फ़ आखिरी 4 अंक दिखें)',
  'Name exactly as on the document':'डॉक्यूमेंट पर लिखा नाम (बिल्कुल वैसा ही)','Last 4 characters of the document number':'डॉक्यूमेंट नंबर के आखिरी 4 अक्षर/अंक',

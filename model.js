@@ -29,7 +29,7 @@ export function transition(trip,action){
 export function normalizeCity(value){return String(value).trim().toLowerCase().replace(/\s+/g,' ');}
 export function searchRides(rides,query,now=Date.now()){
  const {date,seats=1,filter='all',sort='earliest'}=query;
- return rides.filter(r=>nearbyRouteMatch(r,query)&&r.date===date&&r.seats>=Number(seats)&&r.departure>now&&(filter!=='ac'||r.ac)&&(filter!=='two'||r.seats>=2)&&(filter!=='ladies'||r.ladiesOnly===true||((r.onboard?.women||0)>=2&&(r.onboard?.men||0)>=1))&&(filter!=='women'||r.ladiesOnly===true||(r.onboard?.women||0)>0)&&(filter!=='instant'||r.bookingMode==='instant')).sort((a,b)=>sort==='price'?a.price-b.price:a.departure-b.departure);
+ return rides.filter(r=>nearbyRouteMatch(r,query)&&r.date===date&&r.seats>=Number(seats)&&r.departure>now-10*60000&&(filter!=='ac'||r.ac)&&(filter!=='two'||r.seats>=2)&&(filter!=='ladies'||r.ladiesOnly===true||((r.onboard?.women||0)>=2&&(r.onboard?.men||0)>=1))&&(filter!=='women'||r.ladiesOnly===true||(r.onboard?.women||0)>0)&&(filter!=='instant'||r.bookingMode==='instant')).sort((a,b)=>sort==='price'?a.price-b.price:a.departure-b.departure);
 }
 export function confirmBooking(trip,ride){
  if(trip.status!=='pending'||trip.seats>ride.seats)throw new Error('Not enough seats available.');

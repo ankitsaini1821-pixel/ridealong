@@ -123,8 +123,9 @@ export async function myProfile(){
  fail(error);
  return mapProfile(data);
 }
-export async function saveProfile({name,car,capacity,ac,gender}){
+export async function saveProfile({name,car,capacity,ac,gender,phone}){
  const patch={};
+ if(phone!==undefined)patch.phone=phone;
  if(name!==undefined)patch.name=name;
  if(car!==undefined)patch.car=car;
  if(capacity!==undefined)patch.capacity=capacity;
@@ -197,6 +198,7 @@ export function subscribe(onChange){
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'safety_checks',filter:`passenger_id=eq.${userId()}`},p=>onChange('safety',p.new))
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:`user_id=eq.${userId()}`},p=>onChange('notification',p.new))
   .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},p=>onChange('booking',p.new))
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},p=>onChange('message',p.new))
   .subscribe();
  return ()=>sb.removeChannel(ch);
 }
@@ -233,3 +235,8 @@ export async function reviewVerification(id,approve,reason=null){
  const {data,error}=await sb.rpc('review_verification',{p_id:id,p_approve:approve,p_reason:reason});
  fail(error);return data;
 }
+
+// ---------------------------------------------------------------- call + chat
+export async function tripContact(bookingId){const {data,error}=await sb.rpc('trip_contact',{p_booking:bookingId});fail(error);return (data||[])[0]||null}
+export async function listMessages(bookingId){const {data,error}=await sb.from('messages').select('*').eq('booking_id',bookingId).order('id').limit(200);fail(error);return data||[]}
+export async function sendMessage(bookingId,body){fail((await sb.from('messages').insert({booking_id:bookingId,body})).error)}
