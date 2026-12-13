@@ -518,3 +518,18 @@ body[data-auth="loading"] > .mobile-nav,body[data-auth="signed-out"] > .header,b
 .button.danger.wide.sos-call,.sos-modal .button.danger,.sos-all{background:#c8372d!important;color:#fff!important}
 .stop-line{background:var(--line)!important}
 #modal .button:not(.light):not(.ghost):not(.danger):not(.sos-all){color:#0f1f19!important;font-weight:800}
+/* live tracking map */
+.ld-map{height:320px;position:relative;display:block}
+.ld-map .ld-empty{height:100%}.ld-big{font-size:2rem;margin-bottom:6px}
+.lm{background:#191816}.lm .leaflet-control-attribution{background:#1b1a18cc;color:#8a857b;font-size:9px}.lm .leaflet-control-attribution a{color:#8fe0c2}
+.lm .leaflet-bar a{background:#25231f;color:var(--ink);border-color:var(--line)}
+.lm-car{background:none;border:0}.lm-car-rot{width:40px;height:40px;transition:transform .8s ease;position:relative;z-index:2}
+.lm-pulse{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#5cc4a1;opacity:.25;animation:lmPulse 2s infinite;z-index:1}
+@keyframes lmPulse{0%{transform:scale(.6);opacity:.45}100%{transform:scale(1.9);opacity:0}}
+.lm-pick{background:none;border:0}.lm-pin{font-size:26px;line-height:1;filter:drop-shadow(0 2px 2px #000a)}
+.lm-pick-label{position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#25231f;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:1px 6px;font-size:11px;font-weight:700}
+.lm-recenter{position:absolute;right:10px;bottom:84px;z-index:500;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#25231f;color:#8fe0c2;font-size:20px;box-shadow:0 2px 8px #0008}
+.ld-stats{display:flex;gap:6px;flex-wrap:wrap}
+.ld-chip{background:#2e2b27;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.82rem;font-weight:600}
+.ld-chip.big{background:#1e3a30;border-color:#2f6b55;color:#8fe0c2;font-size:.95rem}
+.ld-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e6a23c;margin-right:6px;vertical-align:1px}.ld-dot.on{background:#5cc4a1;animation:pulse 1.4s infinite}

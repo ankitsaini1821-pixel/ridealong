@@ -94,7 +94,7 @@ export function mapRide(row,me=null){
   driver:row.driver_name||'RideAlong driver',initials:initials(row.driver_name),
   rating:row.driver_rating!=null?String(row.driver_rating):null,count:row.driver_rating_count||0,
   verification:row.driver_verified?{licence:'approved',aadhaar:'approved'}:{licence:'missing',aadhaar:'missing'},
-  pickupPoint:null,status:row.status||'active',sharing:!!row.sharing};
+  pickupPoint:row.pickup_lat!=null&&row.pickup_lng!=null?{lat:row.pickup_lat,lng:row.pickup_lng}:null,status:row.status||'active',sharing:!!row.sharing};
 }
 export function mapTrip(b,ride,{me,driver,passenger,reviews=[],checks=[],incident=null}){
  const myRole=ride.driver_id===me?'driver':'passenger';
@@ -262,3 +262,8 @@ export async function viewLiveShare(token){const {data,error}=await sb.rpc('view
 export async function mySharingRides(){const {data,error}=await sb.rpc('my_sharing_rides');if(error)throw new Error(error.message);return (data||[]).map(r=>r.ride_id)}
 export async function postDriverLocation(rideId,lat,lng,acc){const {error}=await sb.rpc('post_location',{p_ride:rideId,p_lat:lat,p_lng:lng,p_accuracy:acc??null});if(error)throw new Error(error.message)}
 export async function driverLocation(bookingId){const {data,error}=await sb.rpc('driver_location',{p_booking:bookingId});fail(error);return data}
+export function subscribeLocation(rideId,onPoint){
+ if(!sb)return ()=>{};
+ const ch=sb.channel('loc-'+rideId).on('postgres_changes',{event:'INSERT',schema:'public',table:'location_samples',filter:`ride_id=eq.${rideId}`},p=>onPoint({lat:p.new.lat,lng:p.new.lng,acc:p.new.accuracy_m,at:p.new.recorded_at})).subscribe();
+ return ()=>sb.removeChannel(ch);
+}

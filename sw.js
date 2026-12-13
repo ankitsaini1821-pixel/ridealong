@@ -1,5 +1,5 @@
 // Offline-first app shell. Bump VERSION when shipping changes.
-const VERSION='ridealong-v114';
+const VERSION='ridealong-v115';
 const SHELL=['./','index.html','styles.css','app.js','model.js','booking.js','pricing.js','nearby.js','wallet.js','identity.js','auth.js','auth-config.js','account-view.js','google-oauth.js','i18n.js','share.js','alerts.js','commute.js','icon.svg','icon-192.png','icon-512.png','manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

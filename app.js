@@ -1173,7 +1173,7 @@ async function syncEngine(){
  if(!isNative()){clearInterval(fgTimer);fgTimer=null;if(need){const tick=async()=>{try{const p=await getPrecise();sendFix(p.coords.latitude,p.coords.longitude,p.coords.accuracy)}catch{}};tick();fgTimer=setInterval(tick,30000)}return}
  try{
   const m=await import('./native-bg-location.js');
-  if(need)await m.startBackgroundWatch(loc=>{if(Date.now()-lastBgPost<20000)return;lastBgPost=Date.now();sendFix(loc.latitude,loc.longitude,loc.accuracy)},err=>toast(err.message));
+  if(need)await m.startBackgroundWatch(loc=>{if(Date.now()-lastBgPost<8000)return;lastBgPost=Date.now();sendFix(loc.latitude,loc.longitude,loc.accuracy)},err=>toast(err.message));
   else await m.stopBackgroundWatch();
  }catch(err){engineOn=false;console.warn('location engine',err)}
 }
@@ -1250,43 +1250,68 @@ document.addEventListener('input',e=>{if(e.target.closest?.('#chat-form'))typing
 
 // ---------------------------------------------------------------- live driver map in the trip screen
 function liveDriverPanel(t){
- const mine=t.myRole==='driver';
- return `<div class="live-driver" id="live-driver" data-booking="${esc(t.id)}" data-role="${mine?'driver':'passenger'}">
+ const mine=t.myRole==='driver',pk=t.pickupPoint||cityPoint(t.from);
+ return `<div class="live-driver" id="live-driver" data-booking="${esc(t.id)}" data-ride="${esc(t.rideId||'')}" data-role="${mine?'driver':'passenger'}" data-plat="${pk?pk.lat:''}" data-plng="${pk?pk.lng:''}" data-pname="${esc(t.pickup||t.from)}">
   <div class="ld-head"><strong>${mine?'📡 '+tt('Your live location'):'🚗 '+tt('Driver live location')}</strong><span class="ld-status" id="ld-status">${tt('Loading…')}</span></div>
   <div class="ld-map" id="ld-map"><div class="ld-empty">${tt('Loading map…')}</div></div>
+  <div class="ld-stats" id="ld-stats"></div>
   <div class="ld-foot" id="ld-foot"></div></div>`;
 }
 const agoText=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<60?s+' '+tt('sec ago'):Math.round(s/60)+' '+tt('min ago')};
+// one persistent map per booking that survives re-renders (the node is moved back into place)
+let lm={booking:null,host:null,api:null,points:[],unsub:null,lastAt:0};
+function dropMap(){try{lm.unsub?.()}catch{}try{lm.api?.destroy()}catch{}lm={booking:null,host:null,api:null,points:[],unsub:null,lastAt:0}}
+async function ensureMap(box){
+ const id=box.dataset.booking,slot=$('#ld-map');
+ if(lm.booking===id&&lm.host){if(slot&&slot!==lm.host){slot.replaceWith(lm.host);lm.api?.invalidate()}return lm}
+ dropMap();
+ const host=document.createElement('div');host.id='ld-map';host.className='ld-map';
+ slot?.replaceWith(host);
+ const {createLiveMap}=await import('./live-map.js');
+ const plat=parseFloat(box.dataset.plat),plng=parseFloat(box.dataset.plng);
+ const api=createLiveMap(host,{pickup:isFinite(plat)?{lat:plat,lng:plng}:null,pickupLabel:box.dataset.pname||tt('Pickup'),selfLabel:tt('Driver')});
+ lm={booking:id,host,api,points:[],unsub:null,lastAt:0};
+ if(box.dataset.ride)lm.unsub=backend.subscribeLocation(box.dataset.ride,p=>{if(lm.booking!==id)return;lm.points=[...lm.points,p].slice(-60);paintStats(box.dataset.role==='driver')});
+ return lm;
+}
+function paintStats(mine){
+ const box=$('#live-driver');if(!box||!lm.api||!lm.points.length)return;
+ const last=lm.points[lm.points.length-1],info=lm.api.update(lm.points);lm.lastAt=Date.parse(last.at);
+ const age=Date.now()-lm.lastAt,fresh=age<2*60000;
+ $('#ld-status').innerHTML=`<span class="pill ${fresh?'live-pill':'orange'}"><i class="ld-dot ${fresh?'on':''}"></i>${fresh?tt('Live'):tt('Last seen')} · <b id="ld-age">${agoText(age)}</b></span>`;
+ const chips=[];
+ if(info?.toPickM!=null&&!mine){const km=info.toPickM/1000;chips.push(info.toPickM<150?`<span class="ld-chip big">📍 ${tt('Driver has arrived')}</span>`:`<span class="ld-chip big">⏱ ~${info.etaMin} ${tt('min')}</span><span class="ld-chip">${km<1?Math.round(info.toPickM)+' m':km.toFixed(1)+' km'} ${tt('to pickup')}</span>`)}
+ if(info?.kmh!=null)chips.push(`<span class="ld-chip">${info.kmh} km/h</span>`);
+ if(last.acc)chips.push(`<span class="ld-chip">± ${Math.round(last.acc)} m</span>`);
+ $('#ld-stats').innerHTML=chips.join('');
+ $('#ld-foot').innerHTML=`<a class="button light small" href="https://www.google.com/maps/dir/?api=1&destination=${last.lat},${last.lng}" target="_blank" rel="noopener">🧭 ${tt('Navigate in Google Maps')}</a>`;
+}
 async function loadDriverPanel(){
  const box=$('#live-driver');if(!box)return;
  const id=box.dataset.booking,mine=box.dataset.role==='driver';
  let d;try{d=await backend.driverLocation(id)}catch(err){$('#ld-status').textContent=err.message;return}
  if(!$('#live-driver')||$('#live-driver').dataset.booking!==id)return;
- const map=$('#ld-map'),foot=$('#ld-foot'),stat=$('#ld-status');
  const opens=formatTime(Date.parse(d.opens_at));
  if(!d.open){
-  stat.innerHTML=`<span class="pill neutral">🕒 ${tt('Starts')} ${opens}</span>`;
-  map.innerHTML=`<div class="ld-empty">${mine?tt('From')+' '+opens+' '+tt('your location is shared automatically with confirmed passengers. Keep location on.'):tt('The driver\'s live location appears here automatically from')+' '+opens+'.'}</div>`;
-  foot.innerHTML=mine&&!localStorage.getItem('ra-loc-ok')?`<button class="button light small" data-action="loc-permission">📍 ${tt('Allow location now')}</button>`:'';
+  if(lm.booking===id)dropMap();
+  $('#ld-status').innerHTML=`<span class="pill neutral">🕒 ${tt('Starts')} ${opens}</span>`;
+  $('#ld-map').innerHTML=`<div class="ld-empty"><div><div class="ld-big">🛰️</div>${mine?tt('From')+' '+opens+' '+tt('your location is shared automatically with confirmed passengers. Keep location on.'):tt('The driver\'s live location appears here automatically from')+' '+opens+'.'}</div></div>`;
+  $('#ld-stats').innerHTML='';
+  $('#ld-foot').innerHTML=mine&&!localStorage.getItem('ra-loc-ok')?`<button class="button light small" data-action="loc-permission">📍 ${tt('Allow location now')}</button>`:'';
   return;
  }
- const last=d.points[d.points.length-1];
- if(!last){
-  stat.innerHTML=`<span class="pill orange">${tt('Waiting')}</span>`;
-  map.innerHTML=`<div class="ld-empty">${mine?tt('Sending your first location… keep the app and GPS on.'):tt('Waiting for the driver\'s phone to send its location…')}</div>`;
-  foot.innerHTML='';return;
+ await ensureMap(box);
+ if(d.points.length)lm.points=d.points.slice(-60);
+ if(!lm.points.length){
+  $('#ld-status').innerHTML=`<span class="pill orange">${tt('Waiting')}</span>`;
+  $('#ld-stats').innerHTML=`<span class="ld-chip">${mine?tt('Sending your first location… keep GPS on.'):tt('Waiting for the driver\'s phone…')}</span>`;
+  return;
  }
- const age=Date.now()-Date.parse(last.at),fresh=age<3*60000;
- stat.innerHTML=`<span class="pill ${fresh?'live-pill':'orange'}">${fresh?'🟢 '+tt('Live'):'🟠 '+tt('Last seen')} · ${agoText(age)}</span>`;
- const key=last.lat.toFixed(5)+','+last.lng.toFixed(5);
- if(map.dataset.key!==key){
-  const dd=0.012,src=`https://www.openstreetmap.org/export/embed.html?bbox=${last.lng-dd},${last.lat-dd},${last.lng+dd},${last.lat+dd}&layer=mapnik&marker=${last.lat},${last.lng}`;
-  map.innerHTML=`<iframe title="${tt('Map')}" src="${src}" loading="lazy"></iframe>`;map.dataset.key=key;
- }
- foot.innerHTML=`<span class="tiny">${last.acc?'± '+Math.round(last.acc)+' m · ':''}${d.points.length} ${tt('updates')}</span><a class="button light small" href="https://www.google.com/maps?q=${last.lat},${last.lng}" target="_blank" rel="noopener">${tt('Open in Google Maps')}</a>`;
+ paintStats(mine);
 }
-new MutationObserver(()=>{const b=$('#live-driver');if(b&&!b.dataset.loaded){b.dataset.loaded='1';void loadDriverPanel()}}).observe(document.getElementById('app'),{childList:true,subtree:true});
-setInterval(()=>{if($('#live-driver')&&document.visibilityState==='visible')void loadDriverPanel()},15000);
+new MutationObserver(()=>{const b=$('#live-driver');if(!b){if(lm.booking&&view!=='detail')dropMap();return}if(lm.booking===b.dataset.booking&&lm.host&&$('#ld-map')!==lm.host){$('#ld-map')?.replaceWith(lm.host);lm.api?.invalidate();paintStats(b.dataset.role==='driver');return}if(!b.dataset.loaded){b.dataset.loaded='1';void loadDriverPanel()}}).observe(document.getElementById('app'),{childList:true,subtree:true});
+setInterval(()=>{if($('#live-driver')&&document.visibilityState==='visible')void loadDriverPanel()},20000);
+setInterval(()=>{const a=$('#ld-age');if(a&&lm.lastAt)a.textContent=agoText(Date.now()-lm.lastAt)},1000);
 
 // ---------------------------------------------------------------- location permission for anyone who publishes a ride
 function locPermissionModal(){
