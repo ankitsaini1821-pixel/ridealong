@@ -51,13 +51,13 @@ if(saved&&Array.isArray(saved.rides)&&Array.isArray(saved.trips)){
 }
 let query={from:'Delhi',to:'Jaipur',date:day,seats:1,filter:'all',sort:'earliest',nearby:true},view='find',tab='requests',current=null,role='passenger',clock='actual',prompted=new Set();
 const REMOTE=backend.remoteEnabled();
-const appViews=new Set(['find','results','trips','publish','wallet','account']);
+const appViews=new Set(['chats','find','results','trips','publish','wallet','account']);
 let searchCache=[],myRemoteRides=[],popularCache=[];
 let authReady=!REMOTE, authMessage='', removeRealtimeListener=null, refreshSequence=0;
 const signedOut=()=>REMOTE&&!signedInUser;
 function persist(){if(REMOTE)return;try{localStorage.setItem(storageKey,JSON.stringify({rides,trips,ledger,receipts,alerts,profile:memberProfile}))}catch{toast('Storage unavailable. Changes will last for this session only.')}}
 let toastTimer;function toast(msg){$('#toast').textContent=tt(msg);$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3800)}
-function icon(name){const paths={pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',speaker:'<path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',car:'<path d="m5 8 2-4h10l2 4 2 3v7H3v-7Z"/><path d="M3 10h18M7 14h1m8 0h1M6 18v3m12-3v3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',people:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-17a3 3 0 0 1 0 6m2 11v-4a5 5 0 0 0-3-4"/>',check:'<path d="m5 12 4 4L19 6"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',women:'<circle cx="12" cy="8" r="5"/><path d="M12 13v8m-3-3h6"/>',leaf:'<path d="M11 20A7 7 0 0 1 4 13C4 7 9 4 20 4c0 11-3 16-9 16Z"/><path d="M4 20c4-6 8-9 12-11"/>'};return `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.pin}</svg>`}
+function icon(name){const paths={pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',speaker:'<path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',car:'<path d="m5 8 2-4h10l2 4 2 3v7H3v-7Z"/><path d="M3 10h18M7 14h1m8 0h1M6 18v3m12-3v3"/>',chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',people:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-17a3 3 0 0 1 0 6m2 11v-4a5 5 0 0 0-3-4"/>',check:'<path d="m5 12 4 4L19 6"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',women:'<circle cx="12" cy="8" r="5"/><path d="M12 13v8m-3-3h6"/>',leaf:'<path d="M11 20A7 7 0 0 1 4 13C4 7 9 4 20 4c0 11-3 16-9 16Z"/><path d="M4 20c4-6 8-9 12-11"/>'};return `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.pin}</svg>`}
 function art(tracking=false,visible=false){return `<svg viewBox="0 0 550 290" role="img" aria-label="${tracking?'Illustrated preview route, not a real map':'Illustration of a shared journey'}"><defs><pattern id="blocks${tracking?'t':''}" width="62" height="62" patternUnits="userSpaceOnUse"><rect x="5" y="5" width="45" height="43" rx="8" fill="#dae5d9"/></pattern></defs><rect width="550" height="290" fill="url(#blocks${tracking?'t':''})" opacity=".55"/><path d="M-20 210 570 70M100-20l80 340M375-20l85 340" fill="none" stroke="#fff" stroke-width="23"/><path d="M-20 210 570 70" fill="none" stroke="#d0ddce" stroke-width="1.5"/><path d="M115 216C188 196 168 138 257 143S348 179 419 81" fill="none" stroke="#bed6bd" stroke-width="16" stroke-linecap="round"/><path d="M115 216C188 196 168 138 257 143S348 179 419 81" fill="none" stroke="#29896a" stroke-width="4" stroke-dasharray="7 7"/><circle cx="115" cy="216" r="12" fill="#fff" stroke="#116b55" stroke-width="5"/><circle cx="419" cy="81" r="11" fill="#116b55" stroke="white" stroke-width="5"/><g transform="translate(${tracking&&visible?'265 143':'285 146'}) rotate(-8)"><ellipse cy="19" rx="45" ry="11" fill="#16362e" opacity=".12"/><rect x="-35" y="-18" width="70" height="36" rx="12" fill="#116b55"/><rect x="-11" y="-14" width="28" height="28" rx="6" fill="#d2e9dd"/><path d="M-4-14v28" stroke="#116b55" stroke-width="4"/><rect x="-30" y="-14" width="12" height="28" rx="4" fill="#16503f"/><path d="M29-10v6m0 8v6" stroke="#e5f7c8" stroke-width="3"/></g>${!tracking?'<g transform="translate(38 35)"><rect width="168" height="61" rx="13" fill="white"/><circle cx="29" cy="30" r="17" fill="#edf2df"/><path d="m21 30 5 5 10-11" fill="none" stroke="#116b55" stroke-width="2"/><text x="55" y="27" font-family="sans-serif" font-size="12" fill="#16362e" font-weight="700">Your seat. Your people.</text><text x="55" y="44" font-family="sans-serif" font-size="10" fill="#65766f">A little company goes a long way.</text></g><g transform="translate(345 204)"><rect width="160" height="48" rx="12" fill="#16362e"/><text x="18" y="29" font-family="sans-serif" font-size="12" fill="#ddf29b">Same route. Shared costs.</text></g>':'<text x="20" y="270" fill="#65766f" font-family="sans-serif" font-size="11">SIMULATED ROUTE · NOT GPS DATA</text>'}</svg>`}
 function navigate(next){
  if(signedOut())return;
@@ -67,6 +67,7 @@ function navigate(next){
  role='passenger';
  history.pushState(null,'','#'+next);
  render();
+ if(next==='chats')void refreshRemote().then(refreshChatSummary);
  window.scrollTo({top:0,behavior:'instant'});
 }
 
@@ -79,7 +80,7 @@ function render(){
   return;
  }
  document.querySelectorAll('[data-view]').forEach(button=>{
-  const active=button.dataset.view===view||(view==='results'&&button.dataset.view==='find');
+  const active=button.dataset.view===view||(view==='results'&&button.dataset.view==='find')||(view==='chat'&&button.dataset.view==='chats');
   button.classList.toggle('active',active);
   if(button.closest('nav')){
    if(active)button.setAttribute('aria-current','page');
@@ -87,7 +88,7 @@ function render(){
   }
  });
  $('#trip-count').textContent=trips.length?`(${trips.length})`:'';
- const templates={results:resultsView,wallet:walletView,publish:publishView,trips:tripsView,detail:tripView,
+ const templates={results:resultsView,wallet:walletView,publish:publishView,trips:tripsView,detail:tripView,chats:chatsView,chat:chatThreadView,
   account:()=>accountView({user:signedInUser,profile:memberProfile,remote:REMOTE,icon,esc})};
  $('#app').innerHTML=(templates[view]||findView)();
  if(view==='publish')setupPublishSteps();
@@ -1076,3 +1077,39 @@ document.addEventListener('click',async e=>{
 // keep chat and departed labels fresh
 new MutationObserver(()=>{if($('#chat')&&!$('#chat').dataset.loaded){$('#chat').dataset.loaded='1';void loadChat()}}).observe(document.getElementById('app'),{childList:true,subtree:true});
 setInterval(()=>{if(signedOut())return;if(view==='results'&&!$('#modal').open)render();if($('#chat'))void loadChat()},30000);
+
+// ---------------------------------------------------------------- Chats inbox
+const CHATTABLE=['pending','confirmed','in_progress','completed'];
+const chatSeen=()=>{try{return JSON.parse(localStorage.getItem('ra-chat-seen')||'{}')}catch{return {}}};
+let chatSummary={};
+function chatPeople(){return trips.filter(t=>CHATTABLE.includes(t.status)).sort((a,b)=>(chatSummary[b.id]?.at||b.departure)-(chatSummary[a.id]?.at||a.departure))}
+function chatsView(){
+ const list=chatPeople(),seen=chatSeen();
+ return `<div class="shell"><div class="page-head"><div class="eyebrow">${icon('chat')} ${tt('Messages')}</div><h1>${tt('Chats')}</h1><p>${tt('Every conversation with your drivers and passengers, in one place.')}</p></div>
+ <div class="chat-inbox">${list.length?list.map(t=>{const s=chatSummary[t.id],who=t.myRole==='driver'?t.passengerName:t.driver,unread=s&&s.lastId>(seen[t.id]||0)&&!s.mine;
+  return `<button class="chat-row ${unread?'unread':''}" data-chat="${esc(t.id)}"><span class="chat-avatar">${esc((who||'?').trim()[0]||'?').toUpperCase()}</span>
+  <span class="chat-main"><b>${esc(who||'')} <small class="role-tag">${t.myRole==='driver'?tt('Passenger'):tt('Driver')}</small></b>
+  <small class="chat-route">${esc(t.from)} → ${esc(t.to)} · ${dateLabel(t.date)} ${formatTime(t.departure)}</small>
+  <span class="chat-last">${s?esc((s.mine?tt('You')+': ':'')+s.body):tt('No messages yet. Say hello!')}</span></span>
+  <span class="chat-side">${s?`<time>${formatTime(s.at)}</time>`:''}${unread?`<span class="chat-dot"></span>`:''}</span></button>`}).join('')
+ :`<div class="empty-state"><p>${tt('No chats yet. Book or offer a ride and you can message here.')}</p></div>`}</div></div>`;
+}
+function chatThreadView(){
+ const t=trips.find(x=>x.id===current);if(!t){view='chats';return chatsView()}
+ return `<div class="shell chat-shell"><button class="button light small" data-view="chats">← ${tt('All chats')}</button>
+ <div class="chat-trip"><b>${esc(t.from)} → ${esc(t.to)}</b><small>${dateLabel(t.date)} · ${formatTime(t.departure)} · ${esc(statusLabel(t))}</small>
+ <button class="button light small" data-trip="${esc(t.id)}">${tt('View trip')}</button></div>${contactCard(t)}</div>`;
+}
+async function refreshChatSummary(){
+ if(!REMOTE||signedOut())return;
+ const ids=trips.filter(t=>CHATTABLE.includes(t.status)).map(t=>t.id);
+ try{chatSummary=await backend.chatSummaries(ids)}catch{return}
+ const seen=chatSeen(),n=ids.filter(id=>{const s=chatSummary[id];return s&&!s.mine&&s.lastId>(seen[id]||0)}).length;
+ document.querySelectorAll('.chat-badge').forEach(b=>{b.textContent=n||'';b.hidden=!n});
+ if(view==='chats'&&!$('#modal').open)render();
+}
+function markChatSeen(id){const s=chatSummary[id];if(!s)return;const seen=chatSeen();seen[id]=s.lastId;localStorage.setItem('ra-chat-seen',JSON.stringify(seen))}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-chat]');if(!b)return;e.stopPropagation();
+ view='chat';current=b.dataset.chat;history.pushState(null,'','#chat');markChatSeen(current);render();window.scrollTo({top:0})},true);
+setInterval(()=>{void refreshChatSummary();if(view==='chat'&&current)markChatSeen(current)},20000);
+setTimeout(refreshChatSummary,2500);

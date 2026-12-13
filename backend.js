@@ -240,3 +240,5 @@ export async function reviewVerification(id,approve,reason=null){
 export async function tripContact(bookingId){const {data,error}=await sb.rpc('trip_contact',{p_booking:bookingId});fail(error);return (data||[])[0]||null}
 export async function listMessages(bookingId){const {data,error}=await sb.from('messages').select('*').eq('booking_id',bookingId).order('id').limit(200);fail(error);return data||[]}
 export async function sendMessage(bookingId,body){fail((await sb.from('messages').insert({booking_id:bookingId,body})).error)}
+
+export async function chatSummaries(ids){if(!ids.length)return {};const me=userId();const {data,error}=await sb.from('messages').select('id,booking_id,sender_id,body,created_at').in('booking_id',ids).order('id',{ascending:false}).limit(500);fail(error);const out={};for(const m of data||[])if(!out[m.booking_id])out[m.booking_id]={lastId:m.id,body:m.body,at:Date.parse(m.created_at),mine:m.sender_id===me};return out}
