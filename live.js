@@ -21,6 +21,6 @@ async function load(){
  <p class="lv-muted">Last update ${ago(last.at)}${last.acc?` · accurate to ~${Math.round(last.acc)} m`:''} · ${v.points.length} points</p>
  <div class="lv-row"><a class="lv-btn" href="https://www.google.com/maps?q=${last.lat},${last.lng}" target="_blank" rel="noopener">Open in Google Maps</a>${v.sos?'<a class="lv-btn red" href="tel:112">Call 112</a>':''}</div>`
  :'<div class="lv-card"><p class="lv-muted">Waiting for the first location from their phone…</p></div>'}
- <p class="lv-muted" style="font-size:.8rem">This page refreshes every 15 seconds. Location is sent while the RideAlong app is open on their phone.</p>`;
+ <p class="lv-muted" style="font-size:.8rem">This page refreshes every 15 seconds. Location keeps updating from their phone, even when the RideAlong app is in the background, until they stop sharing.</p>`;
 }
 await init().catch(()=>{});load();setInterval(load,15000);window.addEventListener('hashchange',()=>location.reload());
