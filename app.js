@@ -1,6 +1,7 @@
 import {signInView, accountView} from './account-view.js';
 import {requestTerms,confirmListedBooking,acceptPriceOffer,declinePriceOffer} from './booking.js';
 import {cityPoint,cityKey,distanceKm,closestCity,CITY_NAMES} from './nearby.js';
+import * as places from './places.js';
 import {REPEAT_OPTIONS,repeatDates} from './commute.js';
 import {addAlert,removeAlert,matchingAlerts} from './alerts.js';
 import {share,copyText,appUrl,rideShareText,tripShareText,inviteText,referralCode} from './share.js';
@@ -114,13 +115,13 @@ function findView(){
      <label class="home-search-field" for="from">
       <span class="route-field-icon" aria-hidden="true">${icon('pin')}</span>
       <span><span class="home-field-label">From</span>
-       <input id="from" name="from" list="cities" value="${esc(query.from)}" placeholder="Pickup city" required maxlength="70" autocomplete="off" enterkeyhint="next">
+       <input id="from" name="from" data-place="from" value="${esc(query.fromLabel||query.from)}" data-city="${esc(query.from)}" data-lat="${query.originPoint?.lat??''}" data-lng="${query.originPoint?.lng??''}" placeholder="Pickup: area, landmark or city" required maxlength="70" autocomplete="off" enterkeyhint="next">
       </span>
      </label>
      <label class="home-search-field" for="to">
       <span class="route-field-icon destination-icon" aria-hidden="true">${icon('pin')}</span>
       <span><span class="home-field-label">To</span>
-       <input id="to" name="to" list="cities" value="${esc(query.to)}" placeholder="Destination city" required maxlength="70" autocomplete="off" enterkeyhint="next">
+       <input id="to" name="to" data-place="to" value="${esc(query.toLabel||query.to)}" data-city="${esc(query.to)}" placeholder="Where to? area or city" required maxlength="70" autocomplete="off" enterkeyhint="next">
       </span>
      </label>
     </div>
@@ -205,7 +206,13 @@ function readSearchForm(form){
  const from=String(fields.get('from')||'').trim();
  return {...query,from,to:String(fields.get('to')||'').trim(),date:String(fields.get('date')||day),
   seats:Number(fields.get('seats'))||1,nearby:fields.has('nearby'),
-  originPoint:cityKey(from)===cityKey(query.from)?query.originPoint:null};
+  originPoint:cityKey(from)===cityKey(query.from)?query.originPoint:null,...placeFields(form)};
+}
+function placeFields(form){
+ const f=form.elements.from,t=form.elements.to,out={};
+ if(f){out.fromLabel=f.value.trim();if(f.dataset.city)out.from=f.dataset.city;const la=parseFloat(f.dataset.lat),ln=parseFloat(f.dataset.lng);if(isFinite(la)&&isFinite(ln)){out.originPoint={lat:la,lng:ln};out.nearby=true}}
+ if(t){out.toLabel=t.value.trim();if(t.dataset.city)out.to=t.dataset.city}
+ return out;
 }
 
 function updateDateSelection(){
@@ -342,8 +349,8 @@ function publishView(){
   <div class="publish-grid"><section>
    <form id="publish-form" class="form-card">
     <div class="form-grid">
-     <label class="field"><span>From</span><input name="from" value="${esc(query.from)}" placeholder="Starting city" required maxlength="70"></label>
-     <label class="field"><span>To</span><input name="to" value="${esc(query.to)}" placeholder="Destination city" required maxlength="70"></label>
+     <label class="field"><span>From</span><input name="from" data-place="pfrom" value="${esc(query.from)}" data-city="${esc(query.from)}" placeholder="Starting point: area or city" required maxlength="70"></label>
+     <label class="field"><span>To</span><input name="to" data-place="to" value="${esc(query.to)}" data-city="${esc(query.to)}" placeholder="Destination: area or city" required maxlength="70"></label>
      <label class="field"><span>Date</span><input name="date" type="date" min="${localDate()}" value="${day}" required></label>
      <label class="field"><span>Departure time</span><input name="time" type="time" value="09:00" required></label>
      <label class="field full"><span>Repeat this ride</span><select name="repeat">${REPEAT_OPTIONS.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
@@ -359,8 +366,8 @@ function publishView(){
      <label class="field"><span>Your price per person (₹)</span><input name="price" type="number" min="1" max="10000" step="1" required></label>
      <label class="field full"><span>How should bookings work?</span><select name="bookingMode"><option value="instant">Instant booking</option><option value="approval">I approve each booking</option></select></label>
      <label class="field full"><span>Who can book?</span><select name="ladiesOnly"><option value="no">Everyone</option><option value="yes" ${memberProfile.gender==='female'?'':'disabled'}>Women passengers only</option></select></label>
-     <label class="field full"><span>Pickup point (optional)</span><input name="pickup" placeholder="Add a metro gate or landmark" maxlength="120"></label>
-     <label class="field full"><span>Drop-off point (optional)</span><input name="drop" placeholder="Add a landmark" maxlength="120"></label>
+     <label class="field full"><span>Pickup point (optional)</span><input name="pickup" data-place="pickup" placeholder="Exact pickup: metro gate, landmark…" maxlength="120"></label>
+     <label class="field full"><span>Drop-off point (optional)</span><input name="drop" data-place="drop" placeholder="Drop point: area or landmark" maxlength="120"></label>
      <label class="field full"><span>Notes (optional)</span><textarea name="notes" rows="2" placeholder="Luggage, stops or anything useful" maxlength="500"></textarea></label>
     </div>
     <p class="publish-note tiny muted">${REMOTE?'We’ll remember your car details for your next ride.':'This creates a local preview listing.'}</p>
@@ -841,6 +848,9 @@ if(e.target.id==='otp-form'){e.preventDefault();const code=new FormData(e.target
 async function submitRide(form){
  if(needSignIn()||publishStep!==1)return;
  const data=Object.fromEntries(new FormData(form));
+ {const fe=form.elements;if(fe.from?.dataset.city)data.from=fe.from.dataset.city;if(fe.to?.dataset.city)data.to=fe.to.dataset.city;
+  const pk=fe.pickup?.dataset.lat?fe.pickup:fe.from;const la=parseFloat(pk?.dataset.lat),ln=parseFloat(pk?.dataset.lng);if(isFinite(la)&&isFinite(ln)){data.pickupLat=la;data.pickupLng=ln}
+  if(!data.pickup&&fe.from?.dataset.label&&fe.from.dataset.label!==data.from)data.pickup=fe.from.dataset.label}
  const error=$('#publish-error');
  const submit=form.querySelector('[type="submit"]');
  if(submit.disabled)return;
@@ -877,7 +887,7 @@ async function submitRide(form){
   duration:seeds.find(item=>cityKey(item.from)===cityKey(data.from)&&cityKey(item.to)===cityKey(data.to))?.duration||240,
   ac:data.ac==='yes',initials:memberProfile.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase(),
   sample:false,bookingMode:data.bookingMode==='instant'?'instant':'approval',
-  verification:{...demoVerification},ladiesOnly,onboard:{women:0,men:0}
+  verification:{...demoVerification},ladiesOnly,onboard:{women:0,men:0},pickupLat:data.pickupLat??null,pickupLng:data.pickupLng??null
  };
  const created=dates.map(date=>({...ride,id:uid(),date,departure:depart(date,data.time)}))
   .filter(item=>item.departure>Date.now());
@@ -1558,3 +1568,72 @@ new MutationObserver(()=>{
  const l=$('#ticket-list');if(l&&!l.dataset.loaded){l.dataset.loaded='1';void loadTickets()}
  const t=$('#ticket-thread');if(t&&t.dataset.for!==String(ticketId)){t.dataset.for=String(ticketId);void loadThread()}
 }).observe(document.getElementById('app'),{childList:true,subtree:true});
+
+// ---------------------------------------------------------------- Uber-style place search + "select on map"
+const nearCityName=pt=>{const c=closestCity(pt,80);return c?(CITY_NAMES.find(n=>cityKey(n)===c.city)||c.city):''};
+const POPULAR=['Delhi','Gurugram','Noida','Jaipur','Agra','Chandigarh','Lucknow','Dehradun'];
+const PLACE_TITLES={from:'Pickup point',pfrom:'Starting point',to:'Where to?',pickup:'Exact pickup point',drop:'Drop point'};
+let placeBox=null,placeCtl=null,placeTimer=null,placeList=[];
+function closePlaces(){placeBox?.remove();placeBox=null;placeCtl?.abort()}
+function setPlace(input,p){
+ input.value=p.label;input.dataset.label=p.label;input.dataset.city=p.city||p.label;
+ input.dataset.lat=p.lat??'';input.dataset.lng=p.lng??'';
+ if(p.lat!=null)places.setBias(p);
+ const kind=input.dataset.place;
+ // starting point also fills the exact pickup (publish form) if empty
+ if(kind==='pfrom'){const pk=input.form?.elements.pickup;if(pk&&!pk.value&&p.label!==p.city){pk.value=p.label;pk.dataset.lat=p.lat;pk.dataset.lng=p.lng}}
+ closePlaces();input.dispatchEvent(new Event('change',{bubbles:true}));
+ const order=['from','pfrom','to','pickup','drop'],next=[...(input.form?.querySelectorAll('[data-place]')||[])].find(el=>order.indexOf(el.dataset.place)>order.indexOf(kind)&&!el.value);
+ if(next&&kind!=='pickup')setTimeout(()=>next.focus(),50);else input.blur();
+}
+function placeRow(p,i){return `<button type="button" class="pl-row" data-pi="${i}"><span class="pl-ic">${p.icon||'📍'}</span><span class="pl-tx"><b>${esc(p.label)}</b>${p.sub?`<small>${esc(p.sub)}</small>`:''}</span></button>`}
+function showPlaces(input,list,{loading=false,error=''}={}){
+ const kind=input.dataset.place,q=input.value.trim();placeList=list;
+ if(!placeBox){placeBox=document.createElement('div');placeBox.className='pl-box';placeBox.setAttribute('role','listbox')}
+ const anchor=input.closest('.home-route')||input.closest('label')||input.parentElement;
+ if(placeBox.parentElement!==anchor){anchor.style.position='relative';anchor.appendChild(placeBox)}
+ const actions=`${['from','pfrom','pickup'].includes(kind)?`<button type="button" class="pl-row pl-act" data-pact="here"><span class="pl-ic">🎯</span><span class="pl-tx"><b>${tt('Use current location')}</b><small>${tt('Pick up from where you are')}</small></span></button>`:''}
+  <button type="button" class="pl-row pl-act" data-pact="map"><span class="pl-ic">🗺️</span><span class="pl-tx"><b>${tt('Select on map')}</b><small>${tt('Move the map and drop the pin')}</small></span></button>`;
+ const body=loading?`<div class="pl-note">${tt('Searching…')}</div>`:error?`<div class="pl-note">${esc(error)}</div>`
+  :list.length?list.map(placeRow).join(''):q.length>=2?`<div class="pl-note">${tt('No places found. Try a nearby landmark or select on map.')}</div>`
+  :`<div class="pl-chips">${POPULAR.map(c=>`<button type="button" class="chip" data-pcity="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+ placeBox.innerHTML=q.length>=2?body+actions:actions+body;
+}
+async function runPlaceSearch(input){
+ const q=input.value.trim();
+ if(q.length<2){showPlaces(input,[]);return}
+ showPlaces(input,[],{loading:true});
+ placeCtl?.abort();placeCtl=new AbortController();
+ try{const list=await places.searchPlaces(q,{signal:placeCtl.signal});if(document.activeElement===input)showPlaces(input,list)}
+ catch(err){if(err.name!=='AbortError')showPlaces(input,[],{error:tt('No internet? Type the city name or select on map.')})}
+}
+async function pickOnMap(input){
+ closePlaces();input.blur();
+ const la=parseFloat(input.dataset.lat),ln=parseFloat(input.dataset.lng);
+ const {openMapPicker}=await import('./map-picker.js');
+ const p=await openMapPicker({title:tt(PLACE_TITLES[input.dataset.place]||'Choose on map'),confirmText:tt('Confirm location'),start:isFinite(la)?{lat:la,lng:ln}:null,
+  locate:async()=>{const g=await getPrecise();return {lat:g.coords.latitude,lng:g.coords.longitude}}});
+ if(p)setPlace(input,{...p,city:p.city||nearCityName({lat:p.lat,lng:p.lng})||p.label});
+}
+async function useHere(input){
+ closePlaces();const old=input.placeholder;input.placeholder=tt('Finding your location…');input.value='';
+ try{const g=await getPrecise(),lat=g.coords.latitude,lng=g.coords.longitude;places.setBias({lat,lng});
+  let p;try{p=await places.reversePlace(lat,lng)}catch{p={label:tt('Current location'),sub:'',lat,lng,city:''}}
+  setPlace(input,{...p,lat,lng,label:p.label||tt('Current location'),city:p.city||nearCityName({lat,lng})||''});
+ }catch(err){toast(tt('Could not get your location. Turn on GPS or select on map.'))}finally{input.placeholder=old}
+}
+document.addEventListener('focusin',e=>{const i=e.target.closest?.('[data-place]');if(i){i.setAttribute('autocomplete','off');showPlaces(i,placeList.length&&placeBox?.parentElement?.contains(i)?placeList:[]);if(i.value.trim().length>=2)runPlaceSearch(i)}});
+document.addEventListener('input',e=>{const i=e.target.closest?.('[data-place]');if(!i)return;delete i.dataset.lat;delete i.dataset.lng;i.dataset.city=i.value.trim();clearTimeout(placeTimer);placeTimer=setTimeout(()=>runPlaceSearch(i),280)});
+document.addEventListener('pointerdown',e=>{if(placeBox&&!placeBox.contains(e.target)&&!e.target.closest('[data-place]'))closePlaces()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlaces()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.pl-box [data-pi],.pl-box [data-pact],.pl-box [data-pcity]');if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ const input=placeBox?.parentElement?.querySelector('[data-place]');if(!input)return;
+ if(b.dataset.pi!=null){setPlace(input,placeList[+b.dataset.pi]);return}
+ if(b.dataset.pcity){const pt=cityPoint(b.dataset.pcity);setPlace(input,{label:b.dataset.pcity,city:b.dataset.pcity,lat:pt?.lat??null,lng:pt?.lng??null});return}
+ if(b.dataset.pact==='map')void pickOnMap(input);
+ if(b.dataset.pact==='here')void useHere(input);
+},true);
+// learn the user's area once for better suggestions (no prompt if permission not yet given)
+navigator.permissions?.query({name:'geolocation'}).then(st=>{if(st.state==='granted')getPrecise().then(g=>places.setBias({lat:g.coords.latitude,lng:g.coords.longitude})).catch(()=>{})}).catch(()=>{});

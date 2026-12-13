@@ -180,7 +180,7 @@ export async function safetyConfig(){const {data}=await sb.from('safety_config')
 // ---------------------------------------------------------------- writes (all go through server RPCs)
 async function call(fn,args){const {data,error}=await sb.rpc(fn,args);fail(error);return data}
 export const publishRide=(r,departures)=>call('publish_ride',{p_from:r.from,p_to:r.to,p_departures:departures,p_price:r.price,p_seats:r.seats,
- p_booking_mode:r.bookingMode,p_ladies_only:r.ladiesOnly===true,p_pickup:r.pickup||null,p_drop:r.drop||null,p_notes:r.notes||''});
+ p_booking_mode:r.bookingMode,p_ladies_only:r.ladiesOnly===true,p_pickup:r.pickup||null,p_drop:r.drop||null,p_notes:r.notes||'',p_pickup_lat:r.pickupLat??null,p_pickup_lng:r.pickupLng??null});
 export const requestBooking=(rideId,seats,offer=null,consent=false)=>call('request_booking',{p_ride:rideId,p_seats:seats,p_offer_price:offer,p_fallback_consent:consent});
 export const respondBooking=(id,action)=>call('respond_booking',{p_booking:id,p_action:action});
 export const cancelBooking=id=>call('cancel_booking',{p_booking:id});
