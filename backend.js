@@ -1,9 +1,12 @@
 // Supabase adapter. Turns server rows into the same ride/trip shapes the app already renders,
 // so app.js works the same in offline-preview mode and live mode.
 import {supabaseConfig} from './backend-config.js';
+import {ANDROID_GOOGLE_REDIRECT, parseAndroidGoogleReturn} from './google-oauth.js';
 
 export const remoteEnabled=()=>!!(supabaseConfig&&supabaseConfig.url&&supabaseConfig.anonKey);
 let sb=null,session=null;
+let nativeGoogle;
+const isAndroid=()=>globalThis.Capacitor?.getPlatform?.()==='android';
 const pad=n=>String(n).padStart(2,'0');
 // Rides are scheduled in India time regardless of the phone's timezone.
 export function istDate(iso){const d=new Date(new Date(iso).getTime()+330*60000);return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`}
@@ -11,43 +14,73 @@ export function istDeparture(date,time){return new Date(`${date}T${time}:00+05:3
 const initials=name=>String(name||'S').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 function fail(error){if(error)throw new Error(error.message.replace(/^.*?ERROR:\s*/,''));}
 
-export async function init(onAuthChange){
+export async function init(onAuthChange, {onGoogleError, onGoogleSuccess}={}) {
  if(!remoteEnabled())return null;
  const {createClient}=await import('./supabase.js');
- sb=createClient(supabaseConfig.url,supabaseConfig.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const android=isAndroid();
+ sb=createClient(supabaseConfig.url,supabaseConfig.anonKey,{
+  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:!android,flowType:android?'pkce':'implicit'}
+ });
  session=(await sb.auth.getSession()).data.session;
  sb.auth.onAuthStateChange((_e,s)=>{const changed=(s?.user?.id||null)!==(session?.user?.id||null);session=s;if(changed)onAuthChange?.(s)});
+ if(android){
+  const attemptedCodes=new Set();
+  try {
+   nativeGoogle=await import('./native-google.js');
+   await nativeGoogle.listenForGoogleReturn(async url=>{
+    const result=parseAndroidGoogleReturn(url);
+    if(!result)return;
+    if(result.error){onGoogleError?.(result.error);return;}
+    if(attemptedCodes.has(result.code))return;
+    attemptedCodes.add(result.code);
+    try {
+     const {data,error}=await sb.auth.exchangeCodeForSession(result.code);
+     if(error||!data.session)throw new Error('Google session unavailable');
+     session=data.session;
+     onGoogleSuccess?.(data.user);
+    } catch {
+     onGoogleError?.('Google sign-in could not finish. Open RideAlong and try again.');
+    }
+   });
+  } catch {
+   // A missing or older native bridge should leave email and phone sign-in usable.
+   nativeGoogle=null;
+  }
+ }
  return session;
 }
-export const userId=()=>session?.user?.id||null;
+export const currentUser=()=>session?.user??null;
+export const userId=()=>currentUser()?.id??null;
 export const client=()=>sb;
 
 // ---------------------------------------------------------------- auth
 export async function sendOtp(phone){fail((await sb.auth.signInWithOtp({phone})).error)}
 export async function verifyOtp(phone,token){const {data,error}=await sb.auth.verifyOtp({phone,token,type:'sms'});fail(error);session=data.session;return data.user}
-export async function sendEmailOtp(email){const web=/^https?:/.test(location.protocol)&&!window.Capacitor?.isNativePlatform?.();fail((await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,...(web?{emailRedirectTo:location.origin+location.pathname}:{})}})).error)}
+export async function sendEmailOtp(email){
+ if(!sb)throw new Error('RideAlong is still connecting. Try again in a moment.');
+ const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
+ if(error)throw Object.assign(new Error(error.message),{code:error.code});
+}
 export async function verifyEmailOtp(email,token){const {data,error}=await sb.auth.verifyOtp({email,token,type:'email'});fail(error);session=data.session;return data.user}
-// Sign in from a pasted sign-in link: either the email link itself (…/verify?token=…&type=…)
-// or the page address it redirected to (…#access_token=…&refresh_token=…).
-export function parseSignInLink(text){
- const s=String(text||'').trim();if(!s)return null;
- const hashPart=s.includes('#')?s.slice(s.indexOf('#')+1):'';const h=new URLSearchParams(hashPart);
- if(h.get('access_token')&&h.get('refresh_token'))return {kind:'session',access_token:h.get('access_token'),refresh_token:h.get('refresh_token')};
- if(h.get('error_description'))return {kind:'error',message:h.get('error_description').replace(/\+/g,' ')};
- let u;try{u=new URL(s)}catch{return null}
- const token=u.searchParams.get('token_hash')||u.searchParams.get('token');if(!token)return null;
- const t=u.searchParams.get('type');return {kind:'token',token_hash:token,type:t==='signup'?'signup':t==='invite'?'invite':'magiclink'};
+export async function googleSignIn(){
+ if(!sb)throw new Error('RideAlong is still connecting. Try again in a moment.');
+ const android=isAndroid();
+ if(android&&!nativeGoogle)throw new Error('Update the RideAlong app to use Google sign-in on Android.');
+ const redirectTo=android?ANDROID_GOOGLE_REDIRECT:location.origin+location.pathname;
+ const {data,error}=await sb.auth.signInWithOAuth({
+  provider:'google',
+  options:{redirectTo,skipBrowserRedirect:android,queryParams:{prompt:'select_account'}}
+ });
+ fail(error);
+ if(android){
+  const authorizeUrl=new URL(data.url);
+  if(authorizeUrl.origin!==new URL(supabaseConfig.url).origin||authorizeUrl.pathname!=='/auth/v1/authorize'){
+   throw new Error('RideAlong could not open Google sign-in.');
+  }
+  await nativeGoogle.openGoogleBrowser(authorizeUrl.href);
+ }
 }
-export async function signInFromLink(text){
- const p=parseSignInLink(text);
- if(!p)throw new Error('Paste the full sign-in link from the email.');
- if(p.kind==='error')throw new Error(p.message);
- const {data,error}=p.kind==='session'?await sb.auth.setSession({access_token:p.access_token,refresh_token:p.refresh_token}):await sb.auth.verifyOtp({token_hash:p.token_hash,type:p.type});
- if(error)throw new Error(/expired|invalid/i.test(error.message)?'This link was already used or has expired. Request a new email.':error.message);
- session=data.session;return data.user;
-}
-export async function googleSignIn(){fail((await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}})).error)}
-export async function signOut(){await sb.auth.signOut();session=null}
+export async function signOut(){fail((await sb.auth.signOut()).error);session=null}
 
 // ---------------------------------------------------------------- mapping (pure, unit-tested)
 export function mapRide(row,me=null){
@@ -76,13 +109,36 @@ export function mapTrip(b,ride,{me,driver,passenger,reviews=[],checks=[],inciden
   safety:{checks:checks.map(c=>({id:c.id,kind:c.kind,detail:c.detail,sentAt:Date.parse(c.sent_at),respondBy:Date.parse(c.respond_by),response:c.response,escalatedAt:c.escalated_at?Date.parse(c.escalated_at):null})),
    incident:incident?{reason:incident.reason,createdAt:Date.parse(incident.created_at),resolvedAt:incident.resolved_at?Date.parse(incident.resolved_at):null}:null}};
 }
-export function mapProfile(p){return p?{name:p.name,car:p.car||'',capacity:p.capacity||4,ac:p.ac!==false,gender:p.gender||null,phone:p.phone||null,referralCode:p.referral_code||null,isSupport:!!p.is_support}:null}
+export function mapProfile(p){
+ return p?{
+  name:p.name,car:p.car||'',capacity:p.capacity||4,ac:p.ac!==false,
+  gender:p.gender||null,phone:p.phone||null,referralCode:p.referral_code||null,isSupport:!!p.is_support,
+  verification:{licence:p.licence_status||'missing',aadhaar:p.aadhaar_status||'missing'}
+ }:null;
+}
 
 // ---------------------------------------------------------------- reads
-export async function myProfile(){const {data,error}=await sb.from('profiles').select('*').eq('id',userId()).maybeSingle();fail(error);return mapProfile(data)}
+export async function myProfile(){
+ const {data,error}=await sb.from('profiles').select('*').eq('id',userId()).maybeSingle();
+ fail(error);
+ return mapProfile(data);
+}
 export async function saveProfile({name,car,capacity,ac,gender}){
- const patch={name,car,capacity,ac};if(gender)patch.gender=gender;
- fail((await sb.from('profiles').update(patch).eq('id',userId())).error);
+ const patch={};
+ if(name!==undefined)patch.name=name;
+ if(car!==undefined)patch.car=car;
+ if(capacity!==undefined)patch.capacity=capacity;
+ if(ac!==undefined)patch.ac=ac;
+ if(gender)patch.gender=gender;
+ if(Object.keys(patch).length)fail((await sb.from('profiles').update(patch).eq('id',userId())).error);
+}
+export async function getRide(id){
+ const {data:ride,error}=await sb.from('rides').select('*').eq('id',id).maybeSingle();
+ fail(error);
+ if(!ride)return null;
+ const driver=(await profilesById([ride.driver_id]))[ride.driver_id];
+ return mapRide({...ride,driver_name:driver?.name,driver_verified:driver?.verified,
+  driver_rating:driver?.rating,driver_rating_count:driver?.rating_count},userId());
 }
 export async function searchRides(q){
  const {data,error}=await sb.rpc('search_rides',{p_from:q.from,p_to:q.to,p_date:q.date,p_seats:Number(q.seats)||1,
@@ -143,4 +199,37 @@ export function subscribe(onChange){
   .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},p=>onChange('booking',p.new))
   .subscribe();
  return ()=>sb.removeChannel(ch);
+}
+
+// ---------------------------------------------------------------- driver document verification
+const DOC_BUCKET='verification-docs';
+export async function uploadVerification(docType,file,nameOnDocument,last4){
+ if(!file||!file.size)throw new Error('Choose a photo or PDF of the document.');
+ if(file.size>5*1024*1024)throw new Error('The file must be smaller than 5 MB.');
+ if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Use a JPG, PNG, WebP or PDF file.');
+ const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[file.type];
+ const path=`${userId()}/${docType}-${Date.now()}.${ext}`;
+ const up=await sb.storage.from(DOC_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
+ fail(up.error);
+ const {data,error}=await sb.rpc('submit_verification',{p_doc_type:docType,p_file_path:path,p_name_on_document:nameOnDocument,p_last4:last4});
+ if(error){await sb.storage.from(DOC_BUCKET).remove([path]);fail(error)}
+ return data;
+}
+export async function myVerificationDocs(){
+ const {data,error}=await sb.from('verification_documents').select('*').eq('user_id',userId()).order('created_at',{ascending:false});
+ fail(error);return data||[];
+}
+export async function pendingVerifications(){
+ const {data,error}=await sb.from('verification_documents').select('*').eq('status','pending').order('created_at').limit(50);
+ fail(error);
+ const people=await profilesById((data||[]).map(d=>d.user_id));
+ return (data||[]).map(d=>({...d,account_name:people[d.user_id]?.name||'?'}));
+}
+export async function documentUrl(path){
+ const {data,error}=await sb.storage.from(DOC_BUCKET).createSignedUrl(path,600);
+ fail(error);return data.signedUrl;
+}
+export async function reviewVerification(id,approve,reason=null){
+ const {data,error}=await sb.rpc('review_verification',{p_id:id,p_approve:approve,p_reason:reason});
+ fail(error);return data;
 }

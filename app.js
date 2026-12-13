@@ -1,3 +1,4 @@
+import {signInView, accountView} from './account-view.js';
 import {requestTerms,confirmListedBooking,acceptPriceOffer,declinePriceOffer} from './booking.js';
 import {cityPoint,cityKey,distanceKm,closestCity,CITY_NAMES} from './nearby.js';
 import {REPEAT_OPTIONS,repeatDates} from './commute.js';
@@ -8,8 +9,8 @@ import {canJoin,planSeats,womenFriendly,ladiesOnlyNow} from './seating.js';
 import * as backend from './backend.js';
 import {SAFETY,safetyApplies,openCheck,nextCheckAt,addCheck,respondCheck,triggerSos,tick as safetyTick} from './safety.js';
 import {walletBalance,availableBalance,cashbackPaise,approveReceipt,chooseDiscount,debitDiscount,refundDiscount} from './wallet.js';
-import {verificationStatus,saveReview} from './identity.js';
-import {authConfigured,socialSignIn,sendPhoneOtp,confirmPhoneOtp,signOutUser,emailLoginAvailable,sendEmailCode,confirmEmailCode,confirmEmailLink} from './auth.js';
+import {verificationStatus,saveReview,namesMatch} from './identity.js';
+import {authConfigured,socialSignIn,sendPhoneOtp,confirmPhoneOtp,signOutUser,emailLoginAvailable,sendEmailCode,confirmEmailCode} from './auth.js';
 import {farePolicy,validateFare} from './pricing.js';
 import {localDate,formatTime,trackingAllowed,locationVisible,pickupDue,answerPickup,transition,searchRides,confirmBooking,TERMINAL} from './model.js';
 const $=s=>document.querySelector(s);
@@ -49,24 +50,247 @@ if(saved&&Array.isArray(saved.rides)&&Array.isArray(saved.trips)){
  if(saved.profile&&typeof saved.profile.name==='string'&&typeof saved.profile.car==='string'&&Number.isInteger(saved.profile.capacity)&&saved.profile.capacity>=1&&saved.profile.capacity<=6)memberProfile={...saved.profile,gender:['female','male','other'].includes(saved.profile.gender)?saved.profile.gender:null};ledger=Array.isArray(saved.ledger)?saved.ledger.filter(e=>Number.isSafeInteger(e.amountPaise)):[];receipts=Array.isArray(saved.receipts)?saved.receipts:[];alerts=Array.isArray(saved.alerts)?saved.alerts.filter(a=>a&&typeof a.from==='string'&&typeof a.to==='string'):[];trips=saved.trips.filter(t=>typeof t.id==='string'&&Number.isFinite(t.departure)&&typeof t.status==='string');
 }
 let query={from:'Delhi',to:'Jaipur',date:day,seats:1,filter:'all',sort:'earliest',nearby:true},view='find',tab='requests',current=null,role='passenger',clock='actual',prompted=new Set();
-const REMOTE=backend.remoteEnabled();let searchCache=[],myRemoteRides=[],popularCache=[];
+const REMOTE=backend.remoteEnabled();
+const appViews=new Set(['find','results','trips','publish','wallet','account']);
+let searchCache=[],myRemoteRides=[],popularCache=[];
+let authReady=!REMOTE, authMessage='', removeRealtimeListener=null, refreshSequence=0;
+const signedOut=()=>REMOTE&&!signedInUser;
 function persist(){if(REMOTE)return;try{localStorage.setItem(storageKey,JSON.stringify({rides,trips,ledger,receipts,alerts,profile:memberProfile}))}catch{toast('Storage unavailable. Changes will last for this session only.')}}
 let toastTimer;function toast(msg){$('#toast').textContent=tt(msg);$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3800)}
 function icon(name){const paths={pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',speaker:'<path d="M11 4 6 8H3v8h3l5 4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/><path d="m8 12 3 3 5-6"/>',car:'<path d="m5 8 2-4h10l2 4 2 3v7H3v-7Z"/><path d="M3 10h18M7 14h1m8 0h1M6 18v3m12-3v3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',people:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-17a3 3 0 0 1 0 6m2 11v-4a5 5 0 0 0-3-4"/>',check:'<path d="m5 12 4 4L19 6"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',women:'<circle cx="12" cy="8" r="5"/><path d="M12 13v8m-3-3h6"/>',leaf:'<path d="M11 20A7 7 0 0 1 4 13C4 7 9 4 20 4c0 11-3 16-9 16Z"/><path d="M4 20c4-6 8-9 12-11"/>'};return `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.pin}</svg>`}
 function art(tracking=false,visible=false){return `<svg viewBox="0 0 550 290" role="img" aria-label="${tracking?'Illustrated preview route, not a real map':'Illustration of a shared journey'}"><defs><pattern id="blocks${tracking?'t':''}" width="62" height="62" patternUnits="userSpaceOnUse"><rect x="5" y="5" width="45" height="43" rx="8" fill="#dae5d9"/></pattern></defs><rect width="550" height="290" fill="url(#blocks${tracking?'t':''})" opacity=".55"/><path d="M-20 210 570 70M100-20l80 340M375-20l85 340" fill="none" stroke="#fff" stroke-width="23"/><path d="M-20 210 570 70" fill="none" stroke="#d0ddce" stroke-width="1.5"/><path d="M115 216C188 196 168 138 257 143S348 179 419 81" fill="none" stroke="#bed6bd" stroke-width="16" stroke-linecap="round"/><path d="M115 216C188 196 168 138 257 143S348 179 419 81" fill="none" stroke="#29896a" stroke-width="4" stroke-dasharray="7 7"/><circle cx="115" cy="216" r="12" fill="#fff" stroke="#116b55" stroke-width="5"/><circle cx="419" cy="81" r="11" fill="#116b55" stroke="white" stroke-width="5"/><g transform="translate(${tracking&&visible?'265 143':'285 146'}) rotate(-8)"><ellipse cy="19" rx="45" ry="11" fill="#16362e" opacity=".12"/><rect x="-35" y="-18" width="70" height="36" rx="12" fill="#116b55"/><rect x="-11" y="-14" width="28" height="28" rx="6" fill="#d2e9dd"/><path d="M-4-14v28" stroke="#116b55" stroke-width="4"/><rect x="-30" y="-14" width="12" height="28" rx="4" fill="#16503f"/><path d="M29-10v6m0 8v6" stroke="#e5f7c8" stroke-width="3"/></g>${!tracking?'<g transform="translate(38 35)"><rect width="168" height="61" rx="13" fill="white"/><circle cx="29" cy="30" r="17" fill="#edf2df"/><path d="m21 30 5 5 10-11" fill="none" stroke="#116b55" stroke-width="2"/><text x="55" y="27" font-family="sans-serif" font-size="12" fill="#16362e" font-weight="700">Your seat. Your people.</text><text x="55" y="44" font-family="sans-serif" font-size="10" fill="#65766f">A little company goes a long way.</text></g><g transform="translate(345 204)"><rect width="160" height="48" rx="12" fill="#16362e"/><text x="18" y="29" font-family="sans-serif" font-size="12" fill="#ddf29b">Same route. Shared costs.</text></g>':'<text x="20" y="270" fill="#65766f" font-family="sans-serif" font-size="11">SIMULATED ROUTE · NOT GPS DATA</text>'}</svg>`}
-function navigate(next){view=next;current=null;clock='actual';role='passenger';history.pushState(null,'','#'+next);render();window.scrollTo({top:0,behavior:'instant'})}
-function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',(b.dataset.view===view||view==='results'&&b.dataset.view==='find')));$('#trip-count').textContent=trips.length?`(${trips.length})`:'';$('#app').innerHTML=view==='results'?resultsView():view==='wallet'?walletView():view==='publish'?publishView():view==='trips'?tripsView():view==='detail'?tripView():findView();if(view==='find')setupHome();if(view==='publish')setupPublishSteps();translate(document.body);requestAnimationFrame(checkPrompt)}
+function navigate(next){
+ if(signedOut())return;
+ view=next;
+ current=null;
+ clock='actual';
+ role='passenger';
+ history.pushState(null,'','#'+next);
+ render();
+ window.scrollTo({top:0,behavior:'instant'});
+}
+
+function render(){
+ const gated=signedOut();
+ document.body.dataset.auth=gated?(authReady?'signed-out':'loading'):'signed-in';
+ if(gated){
+  $('#app').innerHTML=signInView({loading:!authReady,message:authMessage,icon,esc});
+  translate($('#app'));
+  return;
+ }
+ document.querySelectorAll('[data-view]').forEach(button=>{
+  const active=button.dataset.view===view||(view==='results'&&button.dataset.view==='find');
+  button.classList.toggle('active',active);
+  if(button.closest('nav')){
+   if(active)button.setAttribute('aria-current','page');
+   else button.removeAttribute('aria-current');
+  }
+ });
+ $('#trip-count').textContent=trips.length?`(${trips.length})`:'';
+ const templates={results:resultsView,wallet:walletView,publish:publishView,trips:tripsView,detail:tripView,
+  account:()=>accountView({user:signedInUser,profile:memberProfile,remote:REMOTE,icon,esc})};
+ $('#app').innerHTML=(templates[view]||findView)();
+ if(view==='publish')setupPublishSteps();
+ translate(document.body);
+ requestAnimationFrame(checkPrompt);
+}
 const dateLabel=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
 function routeJourney(r){return `<div class="journey"><time>${esc(formatTime(r.departure))}</time><span class="stop-dot"></span><div class="place">${esc(r.from)}<small>${esc(r.pickup)}</small></div><span class="stop-line"></span><div class="duration">${Math.floor(r.duration/60)}h ${r.duration%60?`${r.duration%60}m`:''} · estimated</div><time class="arrival">${esc(formatTime(r.departure+r.duration*60000))}</time><span class="stop-dot end"></span><div class="place end-place">${esc(r.to)}<small>${esc(r.drop)}</small></div></div>`}
-function findView(){const found=searchRides(rides,query);return `<section class="hero"><div class="hero-inner"><div class="hero-copy"><div class="eyebrow">${icon('car')} A better way to go together</div><h1>Where do you<br><em>want to go?</em></h1><p>Find a ride. Share the travel cost.<br>Go together.</p><button class="listen-button" data-action="listen">${icon('speaker')} Listen to instructions</button></div><div class="hero-art">${art()}</div></div></section><div class="shell"><div class="search-wrap"><form id="search-form" class="search-form"><div class="search-field"><span class="field-icon">${icon('pin')}</span><div><label for="from">From</label><input id="from" name="from" list="cities" value="${esc(query.from)}" required maxlength="70" autocomplete="off"></div></div><button class="swap" type="button" data-action="swap" aria-label="Swap departure and destination">⇄</button><div class="search-field"><span class="field-icon">${icon('pin')}</span><div><label for="to">To</label><input id="to" name="to" list="cities" value="${esc(query.to)}" required maxlength="70" autocomplete="off"></div></div><div class="search-field date"><span class="field-icon">${icon('clock')}</span><div><label for="date">Travel date</label><input id="date" name="date" type="date" min="${localDate()}" value="${esc(query.date)}" required></div></div><div class="search-field passengers"><span class="field-icon">${icon('people')}</span><div><label for="seats">People</label><select id="seats" name="seats">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===Number(query.seats)?'selected':''}>${n} ${n===1?'person':'people'}</option>`).join('')}</select></div></div><button class="button" type="submit">${icon('car')} Find a ride</button><datalist id="cities">${CITY_NAMES.map(c=>`<option value="${c}"></option>`).join('')}</datalist></form><div class="date-shortcuts"><span>When?</span><button type="button" class="chip" data-date="today">Today</button><button type="button" class="chip" data-date="tomorrow">Tomorrow</button></div><div class="location-tools"><button type="button" class="location-button" data-action="location">${icon('pin')} Use current location</button><label class="nearby-switch"><input id="nearby-toggle" type="checkbox" ${query.nearby?'checked':''}> Include pickups within 40 km</label></div><p class="nearby-note">Nearby distances are approximate, straight-line estimates. City lookup is limited in this preview.</p><div class="quick-routes"><span>Try a route</span>${[['Delhi','Jaipur'],['Mumbai','Pune'],['Bengaluru','Chennai'],['Delhi','Agra'],['Gurugram','Chandigarh']].map(([f,t])=>`<button class="chip" data-route="${f}|${t}">${f} · ${t}</button>`).join('')}</div></div><div class="content-grid"><section aria-label="Available rides"><div class="promo-strip"><div><strong>10% cashback, up to ₹20</strong><span>Eligible pickup-travel receipt · first 10 completed rides</span></div><button class="subtle-link" data-view="wallet">See offer</button></div><div class="section-head"><div><h2>Choose your ride</h2><p>${found.length} ${found.length===1?'ride':'rides'} · ${esc(query.from)} to ${esc(query.to)} · ${dateLabel(query.date)}</p></div><label><span class="sr-only">Sort rides</span><select class="sort" id="sort"><option value="earliest" ${query.sort==='earliest'?'selected':''}>Earliest departure</option><option value="price" ${query.sort==='price'?'selected':''}>Lowest price</option></select></label></div>${found.length?`<div class="alert-strip">${icon('bell')}<span>Want more options on this route?</span><button class="subtle-link" data-action="alert-route">Get ride alerts</button></div>`:''}<div class="filters">${[['all','All rides'],['instant','Instant booking'],['women','💗 Women-friendly'],['ac','AC comfort'],['two','2+ seats available']].map(([id,label])=>`<button class="chip ${query.filter===id?'selected':''}" aria-pressed="${query.filter===id}" data-filter="${id}">${label}</button>`).join('')}</div>${found.length?found.map(rideCard).join(''):`<div class="empty"><div class="feature-icon" style="margin:0 auto 20px">${icon('car')}</div><h3>No rides on this route yet</h3><p>Try another date or offer a ride.<br>Sample routes are available for ${dateLabel(day)}.</p><button class="button" data-view="publish">Offer the first ride</button><button class="button light" data-action="alert-route">${icon('bell')} Get ride alerts</button><button class="subtle-link" data-action="reset-search">Show sample rides</button></div>`}<div class="demo-notice">${icon('shield')}<span>Product preview: sample profiles, ratings and rides are fictional. Requests stay on this device. No real bookings or payments are made.</span></div></section><aside><div class="side-card"><div class="feature-icon">${icon('people')}</div><h3>A good journey starts<br>with a simple plan.</h3><div class="steps"><div class="step">${icon('pin')}<div><strong>Find your way</strong><p>Pick a route, date and a seat that suits you.</p></div></div><div class="step">${icon('check')}<div><strong>Request your seat</strong><p>Your driver accepts before the trip is confirmed.</p></div></div><div class="step">${icon('car')}<div><strong>Meet. Ride. Arrive.</strong><p>Track at T−30 minutes and confirm your pickup.</p></div></div></div></div><div class="side-card green"><h3>Your empty seats could<br>make someone's day.</h3><p>Already making the journey?<br>Offer a seat and share the costs.</p><button class="button lime" data-view="publish">${icon('car')} Offer a ride</button></div><div class="side-card"><span class="pill">No ads. Just your journey.</span><p>We're keeping the first version simple, calm and distraction-free.</p></div></aside></div></div>`}
-function popularRoutes(){if(REMOTE)return popularCache;const seen=new Map();rides.filter(r=>r.departure>Date.now()&&r.seats>0).forEach(r=>{const k=cityKey(r.from)+'|'+cityKey(r.to);const e=seen.get(k)||{from:r.from,to:r.to,count:0,min:Infinity};e.count++;e.min=Math.min(e.min,r.price);seen.set(k,e)});return [...seen.values()].sort((a,b)=>b.count-a.count).slice(0,6)}
-function inviteCode(){return referralCode(memberProfile.name+'|'+(signedInUser?.uid||'local'))}
-let installPrompt=null,installDismissed=false;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;if(view==='find')render()});
-function setupHome(){const content=$('#app .content-grid');if(content)content.remove();const shell=$('#app .shell');if(!shell)return;const routes=popularRoutes();const extra=document.createElement('div');extra.className='home-extra';extra.innerHTML=`${installPrompt&&!installDismissed?`<section class="install-card"><div class="feature-icon">${icon('car')}</div><div><h3>Install RideAlong</h3><p>Add to home screen for one-tap access. Works on slow networks.</p></div><div class="actions"><button class="button small" data-action="install-app">Install app</button><button class="button small light" data-action="dismiss-install">Not now</button></div></section>`:''}${routes.length?`<section class="home-section"><h2>Popular routes</h2><div class="route-grid">${routes.map(r=>`<button class="route-tile" data-route="${esc(r.from)}|${esc(r.to)}"><strong>${esc(r.from)} → ${esc(r.to)}</strong><span>${r.count} ${r.count===1?'ride':'rides'} · from ${money(r.min)}</span></button>`).join('')}</div></section>`:''}<section class="home-section"><h2>Why people choose RideAlong</h2><div class="feature-grid"><div class="feature">${icon('people')}<strong>Cheaper than a cab</strong><p>Split fuel and tolls. Seat prices stay close to the bus fare.</p></div><div class="feature">${icon('women')}<strong>Ladies-only rides</strong><p>Women drivers can offer rides only for women passengers.</p></div><div class="feature">${icon('share')}<strong>Share your trip</strong><p>Send driver, car and route to family on WhatsApp in one tap.</p></div><div class="feature">${icon('clock')}<strong>Daily office commute</strong><p>Publish once, repeat for every weekday.</p></div></div></section><section class="invite-card"><div><h3>Invite friends</h3><p>More people on RideAlong means more rides on your route.</p><div class="invite-code"><span>Your invite code</span><strong data-no-tr>${inviteCode()}</strong></div></div><div class="actions"><button class="button lime" data-action="invite-whatsapp">${icon('share')} Invite on WhatsApp</button><button class="button light" data-action="copy-invite">Copy code</button></div></section><section class="home-next"><div><h2>Your next ride starts here.</h2><p>Choose where you want to go, then tap Find a ride.</p></div><button class="button light" data-view="publish">Offer a ride instead</button></section>`;shell.append(extra)}
-async function remoteSearch(){try{searchCache=await backend.searchRides(query);mergeRemoteRides()}catch(e){toast(e.message)}}
-function showResults(fetched){if(REMOTE&&fetched!==true){toast('Searching rides…');remoteSearch().finally(()=>showResults(true));return}view='results';history.pushState(null,'','#results');render();window.scrollTo(0,0)}
-function resultsView(){const template=document.createElement('template');template.innerHTML=findView();const content=template.content.querySelector('.content-grid');return `<div class="shell"><div class="page-head"><button class="subtle-link" data-view="find">Edit search</button><h1>Rides to ${esc(query.to)}</h1><p>From ${esc(query.from)} · ${dateLabel(query.date)} · ${query.seats} ${query.seats===1?'person':'people'}${query.nearby?' · Pickups within 40 km':''}</p></div>${content.outerHTML}</div>`}
+function findView(){
+ const today=localDate();
+ return `<div class="shell home-shell">
+  <section class="home-intro" aria-labelledby="find-title">
+   <div>
+    <h1 id="find-title">Where are you going?</h1>
+    <p>Find a seat with someone heading your way.</p>
+   </div>
+   <button class="listen-button home-listen" type="button" data-action="listen">${icon('speaker')} <span>Listen</span></button>
+  </section>
+  <form id="search-form" class="home-search-card" aria-labelledby="find-title">
+   <div class="home-route">
+    <div class="route-inputs">
+     <label class="home-search-field" for="from">
+      <span class="route-field-icon" aria-hidden="true">${icon('pin')}</span>
+      <span><span class="home-field-label">From</span>
+       <input id="from" name="from" list="cities" value="${esc(query.from)}" placeholder="Pickup city" required maxlength="70" autocomplete="off" enterkeyhint="next">
+      </span>
+     </label>
+     <label class="home-search-field" for="to">
+      <span class="route-field-icon destination-icon" aria-hidden="true">${icon('pin')}</span>
+      <span><span class="home-field-label">To</span>
+       <input id="to" name="to" list="cities" value="${esc(query.to)}" placeholder="Destination city" required maxlength="70" autocomplete="off" enterkeyhint="next">
+      </span>
+     </label>
+    </div>
+    <button class="home-swap" type="button" data-action="swap" aria-label="Swap departure and destination">
+     <span aria-hidden="true">⇅</span>
+    </button>
+   </div>
+   <datalist id="cities">${CITY_NAMES.map(city=>`<option value="${city}"></option>`).join('')}</datalist>
+   <button type="button" class="location-button home-locate" data-action="location">${icon('pin')} Use current location</button>
+
+   <div class="home-search-meta">
+    <label class="home-search-field" for="date">${icon('clock')}
+     <span><span class="home-field-label">Travel date</span><input id="date" name="date" type="date" min="${today}" value="${esc(query.date)}" required></span>
+    </label>
+    <label class="home-search-field" for="seats">${icon('people')}
+     <span><span class="home-field-label">Passengers</span><select id="seats" name="seats">
+      ${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===Number(query.seats)?'selected':''}>${n} ${n===1?'person':'people'}</option>`).join('')}
+     </select></span>
+    </label>
+   </div>
+   <div class="home-search-options">
+    <div class="home-date-presets" aria-label="Quick travel dates">
+     <button type="button" class="chip" data-date="today" aria-pressed="${query.date===today}">Today</button>
+     <button type="button" class="chip" data-date="tomorrow" aria-pressed="${query.date===day}">Tomorrow</button>
+    </div>
+    <label class="nearby-switch" for="nearby-toggle">
+     <input id="nearby-toggle" name="nearby" type="checkbox" ${query.nearby?'checked':''} aria-describedby="nearby-help">
+     <span>Nearby pickups <small>Within 40 km</small></span>
+    </label>
+    <span class="sr-only" id="nearby-help">Pickup distances are approximate straight-line distances.</span>
+   </div>
+   <p id="search-error" class="form-error home-search-error" role="alert"></p>
+   <button class="button home-search-submit" type="submit">${icon('car')} <span>Find a ride</span></button>
+  </form>
+  <section class="home-section home-routes" id="home-routes" aria-labelledby="home-routes-title">${homeRouteCards()}</section>
+  ${installPrompt&&!installDismissed?`<section class="install-card home-install">
+   <div><h3>Install RideAlong</h3><p>Open RideAlong from your home screen.</p></div>
+   <div class="actions"><button class="button small" data-action="install-app">Install app</button><button class="button small light" data-action="dismiss-install">Not now</button></div>
+  </section>`:''}
+ </div>`;
+}
+
+function popularRoutes(){
+ if(REMOTE)return popularCache;
+ const routes=new Map();
+ for(const ride of rides){
+  if(ride.departure<=Date.now()||ride.seats<1)continue;
+  const key=cityKey(ride.from)+'|'+cityKey(ride.to);
+  const route=routes.get(key)||{from:ride.from,to:ride.to,count:0,min:Infinity};
+  route.count++;
+  route.min=Math.min(route.min,ride.price);
+  routes.set(key,route);
+ }
+ return [...routes.values()].sort((a,b)=>b.count-a.count).slice(0,6);
+}
+
+function homeRouteCards(){
+ const popular=popularRoutes();
+ const fallback=[['Delhi','Jaipur'],['Mumbai','Pune'],['Gurugram','Chandigarh'],['Bengaluru','Chennai']];
+ const routes=popular.length?popular:fallback.map(([from,to])=>({from,to}));
+ return `<h2 id="home-routes-title">${popular.length?'Popular routes':'Try a route'}</h2>
+  <div class="route-grid">${routes.slice(0,4).map(route=>`<button class="route-tile" type="button" data-route="${esc(route.from)}|${esc(route.to)}">
+   <strong>${esc(route.from)} <span class="route-connector">to</span> ${esc(route.to)}</strong>
+   <span>${route.count?`${route.count} upcoming ${route.count===1?'ride':'rides'} · from ${money(route.min)}`:'Search this route'}</span>
+  </button>`).join('')}</div>`;
+}
+
+function inviteCode(){return memberProfile.referralCode||referralCode(memberProfile.name+'|'+(signedInUser?.uid||'local'))}
+let installPrompt=null,installDismissed=false,searchPending=false;
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();
+ installPrompt=event;
+ if(view==='find'&&!signedOut()){
+  const form=$('#search-form');
+  if(form)query=readSearchForm(form);
+  render();
+ }
+});
+
+function readSearchForm(form){
+ const fields=new FormData(form);
+ const from=String(fields.get('from')||'').trim();
+ return {...query,from,to:String(fields.get('to')||'').trim(),date:String(fields.get('date')||day),
+  seats:Number(fields.get('seats'))||1,nearby:fields.has('nearby'),
+  originPoint:cityKey(from)===cityKey(query.from)?query.originPoint:null};
+}
+
+function updateDateSelection(){
+ const date=$('#date')?.value;
+ document.querySelectorAll('[data-date]').forEach(button=>{
+  const shortcut=button.dataset.date==='today'?localDate():day;
+  button.setAttribute('aria-pressed',String(date===shortcut));
+ });
+}
+
+async function remoteSearch(){
+ const owner=backend.userId();
+ if(!owner)return false;
+ try{
+  const results=await backend.searchRides(query);
+  if(backend.userId()!==owner)return false;
+  searchCache=results;
+  mergeRemoteRides();
+  return true;
+ }catch(err){
+  if(backend.userId()===owner)toast(err.message);
+  return false;
+ }
+}
+
+async function showResults(){
+ if(signedOut()||searchPending)return;
+ const form=$('#search-form');
+ const button=form?.querySelector('button[type="submit"]');
+ if(REMOTE){
+  searchPending=true;
+  if(button){
+   button.disabled=true;
+   button.querySelector('span').textContent=tt('Finding rides…');
+  }
+  let found;
+  try{found=await remoteSearch()}
+  finally{
+   searchPending=false;
+   if(button){
+    button.disabled=false;
+    button.querySelector('span').textContent=tt('Find a ride');
+   }
+  }
+  if(signedOut()||view!=='find')return;
+  if(!found){
+   const error=$('#search-error');
+   if(error)error.textContent=tt('Could not load rides. Try again.');
+   return;
+  }
+ }
+ navigate('results');
+}
+
+function resultsView(){
+ const found=searchRides(rides,query);
+ const sortOptions=[['earliest','Earliest departure'],['price','Lowest price']];
+ const filters=[['all','All rides'],['instant','Instant booking'],['women','Women-friendly'],['ac','AC comfort'],['two','2+ seats available']];
+ const meta=`${esc(query.from)} to ${esc(query.to)} · ${dateLabel(query.date)} · ${query.seats} ${query.seats===1?'person':'people'}`;
+ return `<div class="shell results-shell">
+  <div class="page-head results-heading">
+   <div><h1>Rides to ${esc(query.to)}</h1><p>${meta}</p>${query.nearby?'<span class="results-radius">Includes pickups within 40 km</span>':''}</div>
+   <button class="button light small" data-view="find">${icon('pin')} Edit search</button>
+  </div>
+  <section class="results-list" aria-label="Available rides">
+   ${!REMOTE?`<div class="promo-strip"><div><strong>10% cashback, up to ₹20</strong><span>Demo offer · first 10 completed rides</span></div><button class="subtle-link" data-view="wallet">See offer</button></div>`:''}
+   <div class="section-head">
+    <h2>${found.length} ${found.length===1?'ride':'rides'}</h2>
+    <label><span class="sr-only">Sort rides</span><select class="sort" id="sort">
+     ${sortOptions.map(([id,label])=>`<option value="${id}" ${query.sort===id?'selected':''}>${label}</option>`).join('')}
+    </select></label>
+   </div>
+   <div class="filters" aria-label="Ride filters">${filters.map(([id,label])=>`<button type="button" class="chip ${query.filter===id?'selected':''}" aria-pressed="${query.filter===id}" data-filter="${id}">${label}</button>`).join('')}</div>
+   ${found.length?found.map(rideCard).join(''):`<div class="empty">
+    <div class="feature-icon results-empty-icon" aria-hidden="true">${icon('car')}</div>
+    <h3>${query.filter==='all'?'No rides for this search':'No rides match these filters'}</h3>
+    <p>${query.filter==='all'?'Try a different travel date or turn on nearby pickups.':'Clear the filter to see all available rides.'}</p>
+    <div class="results-empty-actions">
+     ${query.filter==='all'?'<button class="button" data-view="find">Edit search</button>':'<button class="button" data-filter="all">Show all rides</button>'}
+     <button class="button light" data-action="alert-route">${icon('bell')} Get ride alerts</button>
+    </div>
+   </div>`}
+   ${found.length?`<div class="alert-strip results-alert">${icon('bell')}<span>Want more rides on this route?</span><button class="subtle-link" data-action="alert-route">Get ride alerts</button></div>`:''}
+   ${!REMOTE?'<p class="demo-notice">The preview shows sample rides and saves bookings on this device only.</p>':''}
+  </section>
+ </div>`;
+}
 function onboardFor(r){const base={women:r.onboard?.women||0,men:r.onboard?.men||0};trips.filter(t=>t.rideId===r.id&&['confirmed','in_progress'].includes(t.status)).forEach(t=>{if(t.gender==='female')base.women+=t.seats;else base.men+=t.seats});return base}
 function capacityOf(r){return r.capacity||r.seats+(r.onboard?.women||0)+(r.onboard?.men||0)}
 function onboardLabel(o){const parts=[];if(o.women)parts.push(o.women+' '+(o.women===1?'woman':'women'));if(o.men)parts.push(o.men+' '+(o.men===1?'man':'men'));return parts.length?parts.join(' · ')+' on board':'No passengers yet'}
@@ -78,12 +302,12 @@ function rideCard(r){const origin=query.originPoint||cityPoint(query.from),picku
 let publishStep=0;
 function setupPublishSteps(){
  const form=$('#publish-form');if(!form)return;publishStep=0;
- const fields=[...form.querySelectorAll('.field')];const checkbox=form.querySelector('.publish-note');const error=form.querySelector('#publish-error');const submit=form.querySelector('[type="submit"]');
- const groups=[['from','to','date','time','repeat'],['seats','price','bookingMode','ladiesOnly','pickup','drop','notes']];
- const titles=['Where and when?','Seats and price'];
+ const fields=[...form.querySelectorAll('.field')];const note=form.querySelector('.publish-note');const error=form.querySelector('#publish-error');const submit=form.querySelector('[type="submit"]');
+ const groups=[['from','to','date','time','repeat'],['car','ac','seats','price','bookingMode','ladiesOnly','pickup','drop','notes']];
+ const titles=['Where and when?','Car, seats and price'];
  form.replaceChildren();
  const progress=document.createElement('div');progress.className='publish-progress';progress.innerHTML='<span id="publish-step-label">Step 1 of 2</span><div class="progress-track"><div id="publish-step-bar"></div></div>';form.append(progress);
- groups.forEach((names,i)=>{const section=document.createElement('section');section.dataset.publishStep=i;section.hidden=i!==0;const title=document.createElement('h2');title.className='wizard-title';title.textContent=titles[i];section.append(title);const grid=document.createElement('div');grid.className='form-grid';fields.filter(label=>names.includes(label.querySelector('input,select,textarea').name)).forEach(label=>grid.append(label));section.append(grid);if(i===1){const pricePanel=document.createElement('div');pricePanel.id='price-panel';pricePanel.className='price-panel';pricePanel.innerHTML='<h3>Keep the ride budget-friendly</h3><p id="bus-reference"></p><label class="field"><span>Adjust the price per person</span><input type="range" id="price-adjust" min="-100" max="180" step="10" value="0"></label><div class="price-presets"><button type="button" class="chip" data-adjust="-100">₹100 less</button><button type="button" class="chip" data-adjust="0">Same as bus</button><button type="button" class="chip" data-adjust="150">₹150 more</button><button type="button" class="chip" data-adjust="180">₹180 more</button></div><p id="fare-total" class="fare-total" aria-live="polite"></p><p class="tiny">Sample reference only. Actual bus fares are not connected.</p>';section.insertBefore(pricePanel,grid);section.append(checkbox);}form.append(section)});
+ groups.forEach((names,i)=>{const section=document.createElement('section');section.dataset.publishStep=i;section.hidden=i!==0;const title=document.createElement('h2');title.className='wizard-title';title.textContent=titles[i];section.append(title);const grid=document.createElement('div');grid.className='form-grid';fields.filter(label=>names.includes(label.querySelector('input,select,textarea').name)).forEach(label=>grid.append(label));section.append(grid);if(i===1){const pricePanel=document.createElement('div');pricePanel.id='price-panel';pricePanel.className='price-panel';pricePanel.innerHTML='<h3>Keep the ride budget-friendly</h3><p id="bus-reference"></p><label class="field"><span>Adjust the price per person</span><input type="range" id="price-adjust" min="-100" max="180" step="10" value="0"></label><div class="price-presets"><button type="button" class="chip" data-adjust="-100">₹100 less</button><button type="button" class="chip" data-adjust="0">Same as bus</button><button type="button" class="chip" data-adjust="150">₹150 more</button><button type="button" class="chip" data-adjust="180">₹180 more</button></div><p id="fare-total" class="fare-total" aria-live="polite"></p><p class="tiny">Sample reference only. Actual bus fares are not connected.</p>';section.insertBefore(pricePanel,grid);if(note)section.append(note);}form.append(section)});
  form.append(error);const controls=document.createElement('div');controls.className='wizard-actions';controls.innerHTML='<button type="button" class="button light" data-action="publish-back" hidden>Back</button><button type="button" class="button" data-action="publish-next">Next</button>';submit.classList.remove('wide');submit.hidden=true;controls.append(submit);form.append(controls);form.elements.price.readOnly=true;updatePricePanel();
 }
 function updatePricePanel(){
@@ -101,7 +325,51 @@ function publishMove(delta){
  form.querySelectorAll('[data-publish-step]').forEach((el,i)=>el.hidden=i!==publishStep);$('#publish-step-label').textContent='Step '+(publishStep+1)+' of 2';$('#publish-step-bar').style.width=((publishStep+1)/2*100)+'%';form.querySelector('[data-action="publish-back"]').hidden=publishStep===0;form.querySelector('[data-action="publish-next"]').hidden=publishStep===1;form.querySelector('[type="submit"]').hidden=publishStep!==1;
  if(publishStep===1)updatePricePanel();const heading=form.querySelector('[data-publish-step="'+publishStep+'"] h2');heading.tabIndex=-1;heading.focus();form.scrollIntoView({block:'start',behavior:'smooth'});
 }
-function publishView(){return `<div class="shell"><div class="page-head"><button class="listen-button page-listen" data-action="listen">${icon('speaker')} Listen</button><div class="eyebrow">${icon('car')} Offer your spare seats</div><h1>Where are you driving?</h1><p>Your name and car are already saved. Just add this journey.</p></div><div class="publish-grid"><section><div class="saved-profile"><div class="avatar">${esc(memberProfile.name.split(/\s+/).slice(0,2).map(w=>w[0]).join(''))}</div><div><strong>${esc(memberProfile.name)}</strong><p>${esc(memberProfile.car)} · ${memberProfile.capacity} passenger seats · Preview profile</p></div><button class="subtle-link" data-action="edit-profile">Edit profile</button></div><form id="publish-form" class="form-card"><div class="form-grid"><label class="field"><span>From</span><input name="from" value="${esc(query.from)}" placeholder="Starting city" required maxlength="70"></label><label class="field"><span>To</span><input name="to" value="${esc(query.to)}" placeholder="Destination city" required maxlength="70"></label><label class="field"><span>Date</span><input name="date" type="date" min="${localDate()}" value="${day}" required></label><label class="field"><span>Departure time</span><input name="time" type="time" value="09:00" required></label><label class="field full"><span>Repeat this ride</span><select name="repeat">${REPEAT_OPTIONS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="field"><span>How many seats are free?</span><select name="seats">${Array.from({length:memberProfile.capacity},(_,i)=>i+1).map(n=>`<option ${n===Math.min(3,memberProfile.capacity)?'selected':''}>${n}</option>`).join('')}</select></label><label class="field"><span>Your price per person (₹)</span><input name="price" type="number" min="1" max="10000" step="1" required></label><label class="field full"><span>How should bookings work?</span><select name="bookingMode"><option value="instant">Instant booking — no approval needed</option><option value="approval">I approve each booking</option></select></label><label class="field full"><span>Who can book?</span><select name="ladiesOnly"><option value="no">Everyone</option><option value="yes">Women passengers only</option></select></label><label class="field full"><span>Pickup point (optional)</span><input name="pickup" placeholder="Add a metro gate or landmark" maxlength="120"></label><label class="field full"><span>Drop-off point (optional)</span><input name="drop" placeholder="Add a landmark" maxlength="120"></label><label class="field full"><span>Notes (optional)</span><textarea name="notes" rows="2" placeholder="Luggage, stops or anything useful" maxlength="500"></textarea></label></div><p class="publish-note tiny muted">This creates a local preview listing. No real passengers are notified.</p><div id="publish-error" role="alert" class="form-error"></div><button type="submit" class="button wide">Publish ride</button></form></section><aside><div class="side-card green"><h3>Profile once.<br>Publish in a few taps.</h3><p>Name, car and capacity come from your saved profile. Set the seats available for each journey.</p><div class="mini-road">${art()}</div></div><div class="side-card"><h3>Verification is a badge.</h3><p>You can publish without the badge. Both licence and Aadhaar approval are needed to show Verified driver.</p><button class="subtle-link" data-action="verification">See verification</button></div></aside></div></div>`}
+function publishView(){
+ const car=memberProfile.car;
+ const carName=esc(car||'');
+ return `<div class="shell">
+  <div class="page-head">
+   <button class="listen-button page-listen" data-action="listen">${icon('speaker')} Listen</button>
+   <h1>Offer a ride</h1>
+   <p>Add your route and the seats you want to offer.</p>
+  </div>
+  <div class="publish-grid"><section>
+   <form id="publish-form" class="form-card">
+    <div class="form-grid">
+     <label class="field"><span>From</span><input name="from" value="${esc(query.from)}" placeholder="Starting city" required maxlength="70"></label>
+     <label class="field"><span>To</span><input name="to" value="${esc(query.to)}" placeholder="Destination city" required maxlength="70"></label>
+     <label class="field"><span>Date</span><input name="date" type="date" min="${localDate()}" value="${day}" required></label>
+     <label class="field"><span>Departure time</span><input name="time" type="time" value="09:00" required></label>
+     <label class="field full"><span>Repeat this ride</span><select name="repeat">${REPEAT_OPTIONS.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+     <label class="field full"><span>Car model</span><input name="car" value="${carName}" placeholder="e.g. Maruti Swift" required maxlength="60"></label>
+     <label class="field"><span>How many seats are free?</span><select name="seats" required>
+      <option value="" selected disabled>Choose seats</option>
+      ${[1,2,3,4,5,6].map(n=>`<option value="${n}">${n}</option>`).join('')}
+     </select></label>
+     <label class="field"><span>Air conditioning</span><select name="ac">
+      <option value="yes" ${memberProfile.ac?'selected':''}>Available</option>
+      <option value="no" ${memberProfile.ac?'':'selected'}>Not available</option>
+     </select></label>
+     <label class="field"><span>Your price per person (₹)</span><input name="price" type="number" min="1" max="10000" step="1" required></label>
+     <label class="field full"><span>How should bookings work?</span><select name="bookingMode"><option value="instant">Instant booking</option><option value="approval">I approve each booking</option></select></label>
+     <label class="field full"><span>Who can book?</span><select name="ladiesOnly"><option value="no">Everyone</option><option value="yes" ${memberProfile.gender==='female'?'':'disabled'}>Women passengers only</option></select></label>
+     <label class="field full"><span>Pickup point (optional)</span><input name="pickup" placeholder="Add a metro gate or landmark" maxlength="120"></label>
+     <label class="field full"><span>Drop-off point (optional)</span><input name="drop" placeholder="Add a landmark" maxlength="120"></label>
+     <label class="field full"><span>Notes (optional)</span><textarea name="notes" rows="2" placeholder="Luggage, stops or anything useful" maxlength="500"></textarea></label>
+    </div>
+    <p class="publish-note tiny muted">${REMOTE?'We’ll remember your car details for your next ride.':'This creates a local preview listing.'}</p>
+    <div id="publish-error" role="alert" class="form-error"></div>
+    <button type="submit" class="button wide">Publish ride</button>
+   </form>
+  </section><aside>
+   <div class="side-card">
+    <h3>Set a clear pickup point</h3>
+    <p>A landmark, metro gate or meeting point helps passengers find you on time.</p>
+   </div>
+  </aside></div>
+ </div>`;
+}
 
 function statusLabel(t){if(t.status==='pending'&&t.negotiation?.state==='pending')return 'Price offer awaiting driver';return {pending:'Awaiting driver',confirmed:'Booking confirmed',in_progress:'On the way',completed:'Trip completed',cancelled:'Cancelled',declined:'Not accepted'}[t.status]||t.status}
 function tripsView(){const list=tab==='offered'?rides.filter(r=>REMOTE?r.mine:!r.sample):trips;return `<div class="shell"><div class="page-head"><button class="listen-button page-listen" data-action="listen">${icon('speaker')} Listen</button><div class="eyebrow">${icon('people')} All your plans, in one place</div><h1>Your journeys, together.</h1><p>Keep track of requests, accepted rides and the trips you offer.</p></div>${impactPanel()}<div class="tabs"><button class="tab ${tab==='requests'?'selected':''}" data-tab="requests">My requests (${trips.length})</button><button class="tab ${tab==='offered'?'selected':''}" data-tab="offered">Rides I offer (${rides.filter(r=>REMOTE?r.mine:!r.sample).length})</button></div><div style="max-width:850px">${list.length?list.map(t=>tab==='offered'?rideCard(t):`<article class="trip-card"><div class="flex-between"><span class="pill ${t.status==='pending'?'orange':TERMINAL.has(t.status)?'neutral':''}">${esc(statusLabel(t))}</span><span class="sample-note">Local preview</span></div><h3 class="trip-title">${esc(t.from)} <span class="muted">to</span> ${esc(t.to)}</h3><div class="trip-meta"><span>${dateLabel(t.date)} · ${formatTime(t.departure)}</span><span>${esc(t.myRole==='driver'?'Passenger: '+t.passengerName:t.driver)}</span><span>${t.seats} ${t.seats===1?'seat':'seats'} · ${money(t.price*t.seats)}</span></div><div class="actions"><button class="button small" data-trip="${esc(t.id)}">${t.status==='pending'?'View request':'View trip'}</button></div></article>`).join(''):`<div class="empty"><div class="feature-icon" style="margin:0 auto 20px">${icon('car')}</div><h3>${tab==='offered'?'Your first shared journey starts here.':'No plans yet. Plenty of possibilities.'}</h3><p>${tab==='offered'?'Offer an empty seat on a journey you are already making.':'Find a ride and send your first seat request.'}</p><button class="button" data-view="${tab==='offered'?'publish':'find'}">${tab==='offered'?'Offer a ride':'Find a ride'}</button></div>`}<div class="demo-notice">Saved on this browser/device only. This preview does not connect real passengers or drivers.</div></div></div>`}
@@ -123,8 +391,123 @@ function details(id){requestedDiscount=0;const r=rides.find(x=>x.id===id);if(!r)
 function negotiationControls(r){const floor=farePolicy(r.from,r.to)?.min??1;if(r.price<=floor)return '<p class="tiny">This ride is already at the minimum route price.</p>';return `<details class="negotiation-panel"><summary>Ask for a lower price</summary><p>A price offer always goes to the driver, including instant-booking rides.</p><label class="field"><span>Your offer per person (₹)</span><input id="offer-price" type="number" min="${floor}" max="${r.price-1}" step="1" value="${Math.max(floor,r.price-20)}"></label><label class="checkbox"><input id="fallback-consent" type="checkbox"><span>If the driver declines this price, I agree to ${money(r.price)} per person${r.bookingMode==='instant'?' and automatic booking at that price':' and a normal booking request at that price'}. Any selected wallet discount applies separately.</span></label><button class="button light wide" data-negotiate="${r.id}">Send price offer</button><p class="tiny">Fallback is subject to seats still being available. No payment is collected in this preview.</p></details>`}
 function negotiationSummary(t){const n=t.negotiation;return `<div class="negotiation-summary"><strong>${n.state==='pending'?'Price offer awaiting driver':n.state==='accepted'?'Your lower price was accepted':'Lower price declined'}</strong><p>Listed: ${money(n.listedPrice)} / person · Offered: ${money(n.proposedPrice)} / person</p>${n.state==='pending'?`<p>If accepted, your total is ${money(n.proposedPrice*t.seats-(t.discountPaise||0)/100)}. At the listed price, your total is ${money(n.listedPrice*t.seats-(t.discountPaise||0)/100)}. These totals include your selected credits.</p>`:''}<p>${n.state==='accepted'?'Booking confirmed at the accepted lower price.':n.state==='pending'?'If declined: '+(t.bookingMode==='instant'?'automatic booking at the original price':'normal driver-approval request at the original price')+'. You agreed to this before sending.':t.bookingMode==='instant'?'Booked at the original price under the agreed fallback.':'Original-price request still needs driver approval.'}</p></div>`}
 function mergeRemoteRides(){const me=backend.userId();searchCache=searchCache.map(r=>({...r,mine:!!me&&r.driverId===me}));rides=[...myRemoteRides,...searchCache.filter(x=>!myRemoteRides.some(m=>m.id===x.id))]}
-function needSignIn(){if(REMOTE&&!backend.userId()){toast('Please sign in first.');accountModal();return true}return false}
-async function refreshRemote(){if(!REMOTE)return;if(!backend.userId()){trips=[];alerts=[];myRemoteRides=[];signedInUser=null;mergeRemoteRides();render();return}try{const [p,ts,mine,al]=await Promise.all([backend.myProfile(),backend.myTrips(),backend.myRides(),backend.myAlerts()]);if(p){memberProfile={...memberProfile,...p};signedInUser={name:p.name,uid:backend.userId()}}trips=ts;myRemoteRides=mine;alerts=al;mergeRemoteRides();if(!$('#modal').open||view!=='detail')render()}catch(e){toast(e.message)}}
+function needSignIn(){
+ if(!signedOut())return false;
+ accountModal();
+ return true;
+}
+
+function authError(message){
+ authMessage=message;
+ const output=$('#modal').open && $('#modal-content #auth-error') || $('#signin-error');
+ if(output)output.textContent=tt(message);
+ else toast(message);
+}
+
+function applyRemoteUser(user){
+ const previous=signedInUser?.uid??null;
+ const currentId=user?.id??null;
+ const changed=previous!==currentId;
+ const readyBefore=authReady;
+ authReady=true;
+ if(changed)authMessage='';
+ if(changed){
+  ++refreshSequence;
+  removeRealtimeListener?.();
+  removeRealtimeListener=null;
+  trips=[];
+  alerts=[];
+  myRemoteRides=[];
+  prompted.clear();
+  closeModal();
+ }
+ if(!user){
+  signedInUser=null;
+  if(changed){
+   memberProfile={name:'RideAlong member',car:'',capacity:4,ac:true,gender:null};
+   searchCache=[];
+   popularCache=[];
+   query={...query,originPoint:null};
+   current=null;
+   view='find';
+   history.replaceState(null,'',location.pathname+location.search);
+   mergeRemoteRides();
+   window.scrollTo(0,0);
+  }
+  if(changed||!readyBefore)render();
+  return;
+ }
+
+ const name=user.user_metadata?.full_name||user.user_metadata?.name||'RideAlong member';
+ signedInUser={uid:user.id,name:changed?name:memberProfile.name||name,email:user.email||null,
+  provider:user.app_metadata?.provider||null};
+ if(changed||!readyBefore){
+  memberProfile={name,car:'',capacity:4,ac:true,gender:null,phone:user.phone||null};
+  render();
+  removeRealtimeListener=backend.subscribe(onRemoteEvent);
+  void refreshRemote();
+  void loadRemoteSettings(currentId);
+  void openRideLink();
+ }
+}
+
+async function loadRemoteSettings(owner){
+ try{
+  const [popular,config]=await Promise.all([backend.popularRoutes(),backend.safetyConfig()]);
+  if(backend.userId()!==owner)return;
+  popularCache=popular;
+  if(config){
+   SAFETY.emergencyNumber=config.emergency_number||SAFETY.emergencyNumber;
+   SAFETY.supportNumber=config.support_number||null;
+   SAFETY.checkinMinutes=config.checkin_minutes;
+   SAFETY.responseMinutes=config.response_minutes;
+  }
+  const routeSection=$('#home-routes');
+  if(view==='find'&&routeSection){
+   routeSection.innerHTML=homeRouteCards();
+   translate(routeSection);
+  }
+ }catch{/* Login and booking can still work without these extras. */}
+}
+
+async function onRemoteEvent(kind,row){
+ if(kind==='notification'){
+  toast(row.title);
+  notifyUser(row.title);
+ }
+ await refreshRemote();
+ if(kind==='safety'){
+  const trip=trips.find(item=>item.id===row.booking_id);
+  if(trip){
+   current=trip.id;
+   view='detail';
+   render();
+   safetyModal(trip);
+  }
+ }
+}
+
+async function refreshRemote(){
+ const owner=backend.userId();
+ if(!REMOTE||!owner)return;
+ const sequence=++refreshSequence;
+ const results=await Promise.allSettled([backend.myProfile(),backend.myTrips(),backend.myRides(),backend.myAlerts()]);
+ if(owner!==backend.userId()||sequence!==refreshSequence)return;
+ const [profile,bookings,offered,routeAlerts]=results;
+ if(profile.status==='fulfilled'&&profile.value){
+  memberProfile={...memberProfile,...profile.value};
+  signedInUser={...signedInUser,name:memberProfile.name};
+ }
+ if(bookings.status==='fulfilled')trips=bookings.value;
+ if(offered.status==='fulfilled')myRemoteRides=offered.value;
+ if(routeAlerts.status==='fulfilled')alerts=routeAlerts.value;
+ mergeRemoteRides();
+ // Leave an in-progress search or publish form in place while background data loads.
+ if(['account','trips','detail'].includes(view))render();
+ else $('#trip-count').textContent=trips.length?`(${trips.length})`:'';
+ const failed=results.find(result=>result.status==='rejected');
+ if(failed)toast(failed.reason.message);
+}
 async function remoteDo(work,ok){try{const out=await work();if(ok)toast(ok);await refreshRemote();return out}catch(e){toast(e.message);return null}}
 async function remoteRequest(r,offerPrice,fallbackConsent){if(needSignIn())return;const blocked=bookingBlocked(r);if(blocked){toast(blocked);return}const b=await remoteDo(()=>backend.requestBooking(r.id,Number(query.seats),offerPrice,fallbackConsent));if(!b)return;await remoteSearch();closeModal();current=b.id;view='detail';render();window.scrollTo(0,0);toast(b.status==='confirmed'?'Booking confirmed! Your seat is reserved.':offerPrice?'Price offer sent to the driver.':'Request sent. The driver will respond soon.')}
 function requestSeat(id,offerPrice=null,fallbackConsent=false){if(REMOTE){const r=rides.find(x=>x.id===id);if(r)remoteRequest(r,offerPrice,fallbackConsent);return}const r=rides.find(x=>x.id===id);if(!r||!bookable(r)||r.seats<Number(query.seats)||r.departure<=Date.now()){toast('This ride is no longer available.');return}{const blocked=bookingBlocked(r);if(blocked){toast(blocked);return}}const mySeat=canJoin(capacityOf(r),onboardFor(r),{gender:memberProfile.gender,seats:Number(query.seats)}).seat;if(trips.some(t=>t.rideId===id&&!['cancelled','declined'].includes(t.status))){toast('You already have an active request for this ride.');return}try{chooseDiscount(requestedDiscount,availableBalance(ledger,trips),r.price*Number(query.seats)*100)}catch(e){toast(e.message);return}let terms;try{terms=requestTerms(r,Number(query.seats),{offerPrice,fallbackConsent})}catch(err){toast(err.message);return}let t={...r,discountPaise:requestedDiscount,id:uid(),rideId:r.id,gender:memberProfile.gender,seatPosition:mySeat,seats:Number(query.seats),...terms,sharing:false,driverPickup:null,passengerPickup:null,createdAt:Date.now()};if(t.bookingMode==='instant'&&!t.negotiation){try{const index=rides.findIndex(x=>x.id===r.id);const result=confirmListedBooking(t,rides[index]);const nextLedger=debitDiscount(ledger,result.trip);rides[index]=result.ride;ledger=nextLedger;t=result.trip}catch(err){toast(err.message);return}}trips.unshift(t);persist();closeModal();current=t.id;view='detail';role='passenger';clock='actual';render();window.scrollTo(0,0);toast(t.status==='confirmed'?'Instant preview booking confirmed.':t.negotiation?'Price offer sent to Driver preview.':'Preview request saved. Try accepting it in Driver view.');}
@@ -140,28 +523,504 @@ function walletView(){const balance=walletBalance(ledger),completed=completedTri
 function receiptModal(){const completed=completedTrips().slice(0,10).filter(t=>!receipts.some(r=>r.bookingId===t.id&&r.status!=='rejected'));if(!completed.length){toast('No eligible completed ride is available.');return}openModal(`<h2 id="modal-title">10% cashback, up to ₹20</h2><p>Upload a fictional receipt for this preview. Never upload a real receipt containing private details here.</p><form id="receipt-form"><div class="form-grid"><label class="field full"><span>Your completed app ride</span><select name="bookingId">${completed.map(t=>`<option value="${t.id}">${esc(t.from)} to ${esc(t.to)} · ${dateLabel(t.date)}</option>`).join('')}</select></label><label class="field"><span>Receipt from</span><select name="provider"><option>Uber</option><option>Ola</option><option>Rapido</option></select></label><label class="field"><span>Amount paid (₹)</span><input name="paid" type="number" min="1" max="10000" step=".01" required></label><label class="field full"><span>External ride / receipt number</span><input name="reference" maxlength="80" required placeholder="Use a fictional reference"></label><label class="field full"><span>Receipt image or PDF (optional in demo)</span><input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label></div><p class="tiny">Files stay in memory and are not uploaded or saved. Only a fingerprint is kept locally for duplicate detection. Real approval must verify the provider, ride, amount, date and pickup eligibility.</p><label class="checkbox"><input type="checkbox" required><span>I am using fictional preview data. I understand the offer is 10% up to ₹20, one approved receipt per ride, for the first 10 completed rides.</span></label><p id="receipt-error" class="form-error" role="alert"></p><button class="button wide" type="submit">Submit for demo review</button></form>`)}
 async function submitReceipt(form){try{const f=new FormData(form),bookingId=f.get('bookingId'),t=trips.find(t=>t.id===bookingId);const eligible=completedTrips().slice(0,10);const completedRideNumber=eligible.findIndex(t=>t.id===bookingId)+1;if(!t||t.status!=='completed'||!completedRideNumber)throw new Error('This ride is not eligible.');if(receipts.some(r=>r.bookingId===bookingId&&r.status!=='rejected'))throw new Error('This ride already has a receipt request.');const provider=f.get('provider'),reference=String(f.get('reference')).trim();if(!reference)throw new Error('Enter a fictional receipt number.');const paidPaise=Math.round(Number(f.get('paid'))*100);if(!Number.isSafeInteger(paidPaise)||paidPaise<100||paidPaise>1000000)throw new Error('Enter a valid paid amount.');const receiptKey=provider.toLowerCase()+'|'+reference.toLowerCase().replace(/\s/g,'');const file=f.get('receipt');let fingerprint;if(file&&file.size){if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Choose a JPG, PNG, WebP or PDF under 5 MB.');const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());fingerprint=[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('')}else fingerprint='demo|'+receiptKey;if(receipts.some(r=>(r.receiptKey===receiptKey||r.fingerprint===fingerprint)&&r.status!=='rejected'))throw new Error('This receipt has already been submitted.');receipts.unshift({id:uid(),provider,receiptKey,bookingId,paidPaise,fingerprint,status:'pending',bookingCompleted:true,completedRideNumber,createdAt:Date.now()});persist();closeModal();navigate('wallet');toast('Receipt saved for simulated review. No credit added yet.')}catch(err){$('#receipt-error').textContent=err.message}}
 function reviewReceipt(id,approve){const r=receipts.find(r=>r.id===id);if(!r||r.status!=='pending')return;try{if(approve){const eligible=completedTrips().slice(0,10);const index=eligible.findIndex(t=>t.id===r.bookingId);ledger=approveReceipt(ledger,{...r,bookingCompleted:index>=0,completedRideNumber:index+1});r.status='approved'}else r.status='rejected';persist();render();toast(approve?'Demo credit added once.':'Receipt rejected. No credit added.')}catch(err){toast(err.message)}}
-function openLocationDisclosure(){openModal(`<div class="modal-icon">${icon('pin')}</div><h2 id="modal-title">Use your current location?</h2><p>We will ask your device for your location once to find nearby pickups. You can also type your city instead.</p><p>This preview uses the location on this device only. It does not upload or save the coordinates. It can identify only the sample cities currently configured.</p><button class="button wide" data-action="allow-location">Use location for this search</button><button class="button light wide" data-action="close">Enter city myself</button>`)}
-async function useCurrentLocation(){closeModal();toast('Finding your nearby city…');try{let position;if(window.Capacitor?.isNativePlatform?.()){const native=await import('./native-location.js');position=await native.currentPosition()}else{if(!navigator.geolocation)throw new Error('Location is unavailable. Please enter your city.');position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:15000,maximumAge:60000}))}const point={lat:position.coords.latitude,lng:position.coords.longitude};const near=closestCity(point);if(!near)throw new Error('This preview cannot look up your city here. Please enter it yourself.');const label=near.city[0].toUpperCase()+near.city.slice(1);query={...query,from:label,originPoint:point,nearby:true};render();toast('Current area set. Nearby search uses an approximate 40 km radius.')}catch(err){toast(err.code===1?'Location permission was denied. You can enter your city instead.':err.message||'Unable to get location. Please enter your city.')}}
-function profileModal(){openModal(`<h2 id="modal-title">Your profile, just once.</h2><p>These saved details are used when you publish. Preview data stays on this device.</p><form id="profile-form"><div class="form-grid"><label class="field full"><span>Your name</span><input name="name" value="${esc(memberProfile.name)}" maxlength="60" required></label><label class="field full"><span>Car model (only if you offer rides)</span><input name="car" value="${esc(memberProfile.car)}" maxlength="60" placeholder="e.g. Maruti Swift"></label><label class="field"><span>Passenger seat capacity</span><select name="capacity">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===memberProfile.capacity?'selected':''}>${n}</option>`).join('')}</select></label><label class="field full"><span>Gender (for women-safety seating)</span><select name="gender"><option value="" ${memberProfile.gender?'':'selected'}>Choose</option><option value="female" ${memberProfile.gender==='female'?'selected':''}>Woman</option><option value="male" ${memberProfile.gender==='male'?'selected':''}>Man</option><option value="other" ${memberProfile.gender==='other'?'selected':''}>Other</option></select></label><label class="field"><span>Air conditioning</span><select name="ac"><option value="yes" ${memberProfile.ac?'selected':''}>Available</option><option value="no" ${memberProfile.ac?'':'selected'}>Not available</option></select></label></div><button class="button wide" type="submit">Save profile</button><p class="tiny">Saving a profile does not verify your identity or car.</p></form>`)}
+function openLocationDisclosure(){
+ if(searchPending)return;
+ openModal(`<div class="modal-icon">${icon('pin')}</div>
+  <h2 id="modal-title">Use your current location?</h2>
+  <p>RideAlong uses your approximate location to suggest a pickup city and find nearby rides. You can also enter your city manually.</p>
+  <p>We use coordinates for this search and do not save them in RideAlong.</p>
+  <button class="button wide" data-action="allow-location">Use location for this search</button>
+  <button class="button light wide" data-action="close">Enter city myself</button>`);
+}
+
+async function useCurrentLocation(){
+ closeModal();
+ toast('Finding your nearby city…');
+ const owner=backend.userId();
+ try{
+  let position;
+  if(window.Capacitor?.isNativePlatform?.()){
+   const native=await import('./native-location.js');
+   position=await native.currentPosition();
+  }else{
+   if(!navigator.geolocation)throw new Error('Location is unavailable. Please enter your city.');
+   position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:15000,maximumAge:60000}));
+  }
+  const form=$('#search-form');
+  if(!form||view!=='find'||backend.userId()!==owner)return;
+  const point={lat:position.coords.latitude,lng:position.coords.longitude};
+  const near=closestCity(point);
+  if(!near)throw new Error('We could not match a nearby city. Please enter it yourself.');
+  const city=near.city[0].toUpperCase()+near.city.slice(1);
+  query={...readSearchForm(form),from:city,originPoint:point,nearby:true};
+  form.elements.from.value=city;
+  form.elements.nearby.checked=true;
+  toast('Pickup city set from your location.');
+ }catch(err){
+  if(view==='find'&&backend.userId()===owner){
+   toast(err.code===1?'Location permission was denied. You can enter your city instead.':err.message||'Unable to get location. Please enter your city.');
+  }
+ }
+}
+
+function profileModal(){
+ const user=signedInUser;
+ const gender={female:'Woman',male:'Man',other:'Other'}[memberProfile.gender];
+ openModal(`<h2 id="modal-title">Personal details</h2>
+  <form id="profile-form">
+   <div class="form-grid">
+    <label class="field full"><span>Your name</span><input name="name" autocomplete="name" value="${esc(memberProfile.name)}" maxlength="60" required></label>
+    ${user?.email?`<div class="personal-contact full"><span>Email</span><strong data-no-tr>${esc(user.email)}</strong></div>`:''}
+    ${memberProfile.phone?`<div class="personal-contact full"><span>Phone</span><strong data-no-tr>${esc(memberProfile.phone)}</strong></div>`:''}
+    ${REMOTE&&gender?`<div class="personal-contact full"><span>Gender</span><strong>${gender}</strong></div>`:
+     `<label class="field full"><span>Gender (optional)</span><select name="gender">
+       <option value="">Choose later</option>
+       ${[['female','Woman'],['male','Man'],['other','Other']].map(([value,label])=>`<option value="${value}" ${memberProfile.gender===value?'selected':''}>${label}</option>`).join('')}
+      </select></label>`}
+   </div>
+   <p class="tiny">Gender is used for seating rules. You can provide it when you book.</p>
+   <p id="profile-error" class="form-error" role="alert"></p>
+   <button class="button wide" type="submit">Save changes</button>
+  </form>`);
+}
+
+async function savePersonalDetails(form){
+ const fields=new FormData(form);
+ const name=String(fields.get('name')||'').trim();
+ const gender=fields.get('gender');
+ const error=$('#profile-error');
+ if(!name){
+  error.textContent=tt('Enter your name.');
+  return;
+ }
+ const patch={name};
+ if(['female','male','other'].includes(gender))patch.gender=gender;
+ const submit=form.querySelector('[type="submit"]');
+ submit.disabled=true;
+ try{
+  const owner=backend.userId();
+  if(REMOTE)await backend.saveProfile(patch);
+  if(REMOTE&&owner!==backend.userId())return;
+  memberProfile={...memberProfile,...patch};
+  if(signedInUser)signedInUser={...signedInUser,name};
+  if(!REMOTE)persist();
+  closeModal();
+  render();
+  toast('Profile saved.');
+ }catch(err){
+  error.textContent=tt(err.message);
+ }finally{
+  submit.disabled=false;
+ }
+}
 function alertsPanel(){return `<div class="alerts-panel"><h3>${icon('bell')} Your ride alerts</h3>${alerts.length?alerts.map(a=>`<div class="check-row"><span>${esc(a.from)} → ${esc(a.to)}${a.date?' · '+dateLabel(a.date):''}</span><button class="subtle-link" data-remove-alert="${esc(a.id)}">Remove</button></div>`).join(''):'<p class="tiny">No alerts yet. Search a route and tap "Get ride alerts".</p>'}</div>`}
-function accountModal(){openModal(`<div class="modal-icon">${icon('people')}</div><h2 id="modal-title">${signedInUser?'Your account':'Welcome. Let’s go together.'}</h2>${signedInUser?`<p>Signed in as ${esc(signedInUser.name)}.</p><button class="button light wide" data-action="signout">Sign out</button>`:`<p>Choose a way to sign in.</p><div class="auth-options">${emailLoginAvailable()?'<button class="auth-button primary" data-action="auth-email"><span class="provider">✉</span> Continue with email</button>':''}<button class="auth-button" data-action="auth-google"><span class="provider google">G</span> Continue with Google</button><button class="auth-button" data-action="auth-facebook"><span class="provider facebook">f</span> Continue with Facebook</button><button class="auth-button" data-action="auth-phone"><span class="provider">☎</span> Use mobile number</button></div>${REMOTE?'<p class="tiny">Email sign-in is live. Phone OTP and Google are being set up.</p>':'<p class="auth-setup-note">Sign-in setup is pending. This preview does not create accounts or send OTPs.</p>'}`}<div class="lang-row"><span>Language</span><div class="segmented" data-no-tr><button data-lang="en" class="${getLang()==='en'?'selected':''}">English</button><button data-lang="hi" class="${getLang()==='hi'?'selected':''}">हिंदी</button></div></div><button class="button ghost wide" data-action="edit-profile">Your name & car profile</button>${alertsPanel()}<div class="invite-code small"><span>Your invite code</span><strong data-no-tr>${inviteCode()}</strong><button class="subtle-link" data-action="invite-whatsapp">Invite on WhatsApp</button></div><button class="button ghost wide" data-action="wallet">Rewards wallet · ${money(walletBalance(ledger)/100)}</button><button class="button ghost wide" data-action="verification">${icon('shield')} Driver verification</button><p>Anyone can offer a ride. The Verified driver badge requires both Aadhaar and driving licence approval.</p><button class="subtle-link" data-action="reset-confirm">Reset local preview data</button><p id="auth-error" class="form-error" role="alert"></p>`)}
-async function runSocial(provider){try{const user=await socialSignIn(provider);if(REMOTE)return;signedInUser=user;accountModal();toast('Signed in. Identity verification is separate.')}catch(err){const output=$('#auth-error');if(output)output.textContent=err.message;else toast(err.message)}}
-let emailForCode='';const NATIVE=!!window.Capacitor?.isNativePlatform?.();
-function emailModal(){openModal(`<div class="modal-icon">✉</div><h2 id="modal-title">Sign in with email</h2><p>We'll email you a one-time sign-in link. No password needed.</p><label class="field"><span>Email address</span><input id="auth-email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" maxlength="120" value="${esc(emailForCode)}"></label><p id="auth-error" class="form-error" role="alert"></p><button class="button wide" data-action="email-send">Send code</button>`);setTimeout(()=>$('#auth-email')?.focus(),50)}
-async function emailSend(){const btn=$('[data-action="email-send"]');try{if(btn){btn.disabled=true;btn.textContent='Sending…'}emailForCode=await sendEmailCode($('#auth-email').value);const PASTE=`<details class="link-paste" ${NATIVE?'open':''}><summary>${NATIVE?'Paste the link from the email':'Opened the email on another device, or saw an error page?'}</summary><p class="tiny">Long-press the <b>Sign in</b> link in the email → Copy link, then paste it here. You can also paste the address of the error page.</p><form id="email-link-form"><textarea name="link" rows="3" placeholder="https://…supabase.co/auth/v1/verify?token=…" required></textarea><p id="link-error" class="form-error" role="alert"></p><button class="button light wide" type="submit">Sign in with this link</button></form></details>`;openModal(`<div class="modal-icon">✉</div><h2 id="modal-title">Check your email</h2><p>We sent an email to <strong>${esc(emailForCode)}</strong> — <b>“Confirm your email”</b> the first time, <b>“Your sign-in link”</b> after that. Check spam too.</p>${NATIVE?'<p class="tiny"><b>In this app:</b> long-press the link in the email → <b>Copy link</b> → paste it below.</p>':'<p class="tiny">Tap the link in the email on this device to sign in.</p>'}${NATIVE?PASTE:''}<form id="email-code-form"><label class="field"><span>Code (only if your email shows one)</span><input name="code" inputmode="numeric" pattern="[0-9]{6,8}" maxlength="8" autocomplete="one-time-code" required></label><p id="auth-error" class="form-error" role="alert"></p><button class="button wide" type="submit">Verify & sign in</button></form>${NATIVE?'':PASTE}<button class="subtle-link" data-action="auth-email">Use a different email</button>`);setTimeout(()=>$('#email-code-form input')?.focus(),50)}catch(err){const out=$('#auth-error');if(out)out.textContent=/rate|security purposes|seconds/i.test(err.message)?'Too many codes requested. Please wait a minute and try again.':err.message;if(btn){btn.disabled=false;btn.textContent='Send code'}}}
-async function afterSignIn(user){signedInUser=user;if(REMOTE){closeModal();await refreshRemote();toast(memberProfile.gender?'Signed in. Welcome back!':'Signed in. Please complete your profile.');if(!memberProfile.gender||memberProfile.name==='RideAlong member')profileModal();return}accountModal();toast('Signed in.')}
+function accountModal(){
+ if(signedOut()){
+  closeModal();
+  render();
+  $('#signin-title')?.scrollIntoView({block:'center'});
+ }else{
+  closeModal();
+  navigate('account');
+ }
+}
+
+function languageModal(){
+ openModal(`<h2 id="modal-title">Language</h2>
+  <div class="lang-row"><div class="segmented" data-no-tr>
+   <button data-lang="en" aria-pressed="${getLang()==='en'}">English</button>
+   <button data-lang="hi" aria-pressed="${getLang()==='hi'}">हिंदी</button>
+  </div></div>`);
+}
+
+async function signOut(){
+ try{
+  await signOutUser();
+  if(REMOTE)applyRemoteUser(null);
+  else{
+   signedInUser=null;
+   render();
+  }
+  toast('Signed out.');
+ }catch(err){
+  toast(err.message);
+ }
+}
+async function runSocial(provider){
+ const button=$(`[data-action="auth-${provider}"]`);
+ if(button?.disabled)return;
+ if(button)button.disabled=true;
+ try{
+  const user=await socialSignIn(provider);
+  if(!REMOTE&&user)afterSignIn(user);
+ }catch(err){
+  authError(err.message);
+ }finally{
+  if(button)button.disabled=false;
+ }
+}
+let emailForCode='';
+let emailResendAt=0;
+const EMAIL_RESEND_DELAY=60_000;
+function emailModal(){
+ openModal(`<div class="modal-icon" aria-hidden="true">✉</div>
+  <h2 id="modal-title">Sign in with email</h2>
+  <p>We'll email you a 6-digit sign-in code.</p>
+  <form id="email-address-form">
+   <label class="field"><span>Email address</span><input name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" maxlength="120" value="${esc(emailForCode)}" required></label>
+   <p id="auth-error" class="form-error" role="alert"></p>
+   <button class="button wide" type="submit">Send code</button>
+  </form>`);
+ $('#email-address-form input').focus();
+}
+function emailCodeModal(){
+ openModal(`<div class="modal-icon" aria-hidden="true">✉</div>
+  <h2 id="modal-title">Enter your code</h2>
+  <p class="email-code-address">${tt('We sent a code to')} <strong>${esc(emailForCode)}</strong></p>
+  <form id="email-code-form">
+   <label class="field"><span>6-digit code</span><input class="email-code-input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="email-code-help" required></label>
+   <p id="auth-error" class="form-error" role="alert"></p>
+   <button class="button wide" type="submit">Verify &amp; sign in</button>
+   <p id="email-code-help" class="tiny">Check your spam folder if the code hasn't arrived.</p>
+   <div class="email-code-actions">
+    <button class="subtle-link" type="button" data-action="email-resend">Resend code</button>
+    <button class="subtle-link" type="button" data-action="auth-email">Change email</button>
+   </div>
+  </form>`);
+ const resend=$('[data-action="email-resend"]');
+ const delay=emailResendAt-Date.now();
+ if(delay>0){
+  resend.disabled=true;
+  resend.textContent=tt('Resend in 1 minute');
+  setTimeout(()=>{
+   resend.disabled=false;
+   resend.textContent=tt('Resend code');
+  },delay);
+ }
+ $('#email-code-form input').focus();
+}
+async function emailSend(form){
+ const resending=form.id==='email-code-form';
+ const submit=form.querySelector('[type="submit"]');
+ const button=resending?form.querySelector('[data-action="email-resend"]'):submit;
+ if(button.disabled||submit.disabled)return;
+ const email=resending?emailForCode:new FormData(form).get('email').trim().toLowerCase();
+ if(!resending&&email===emailForCode&&emailResendAt>Date.now()){
+  emailCodeModal();
+  return;
+ }
+ const error=form.querySelector('#auth-error');
+ error.textContent='';
+ button.disabled=true;
+ submit.disabled=true;
+ button.textContent=tt('Sending…');
+ try{
+  const sentTo=await sendEmailCode(email);
+  if(!form.isConnected||!$('#modal').open)return;
+  emailForCode=sentTo;
+  emailResendAt=Date.now()+EMAIL_RESEND_DELAY;
+  emailCodeModal();
+ }catch(err){
+  error.textContent=err.code==='email_address_not_authorized'||/email address not authori[sz]ed/i.test(err.message)
+   ?tt('Email sign-in is unavailable for this address. Try Google sign-in.')
+   :/rate|security purposes|seconds/i.test(err.message)?tt('Please wait a minute before requesting another code.'):err.message;
+ }finally{
+  button.disabled=false;
+  submit.disabled=false;
+  button.textContent=tt(resending?'Resend code':'Send code');
+ }
+}
+async function emailVerify(form){
+ const button=form.querySelector('[type="submit"]');
+ if(button.disabled)return;
+ const error=form.querySelector('#auth-error');
+ error.textContent='';
+ button.disabled=true;
+ button.textContent=tt('Verifying…');
+ try{
+  const user=await confirmEmailCode(emailForCode,new FormData(form).get('code'));
+  emailResendAt=0;
+  afterSignIn(user);
+ }catch(err){
+  error.textContent=/expired|invalid/i.test(err.message)?tt('That code is wrong or expired. Check the code or request a new one.'):err.message;
+ }finally{
+  button.disabled=false;
+  button.textContent=tt('Verify & sign in');
+ }
+}
+function afterSignIn(user){
+ if(REMOTE){
+  closeModal();
+  applyRemoteUser(backend.currentUser());
+ }else{
+  signedInUser=user;
+  accountModal();
+ }
+ toast('Signed in.');
+}
 function phoneModal(){openModal(`<div class="modal-icon">☎</div><h2 id="modal-title">Sign in with your mobile</h2><p>We will send a code to confirm your number.</p><label class="field"><span>Mobile number with country code</span><input id="auth-phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="17" ${authConfigured()?'':'disabled'}></label><div id="recaptcha-container"></div><p class="tiny">When connected, your number is sent to Google Firebase for authentication and abuse prevention. SMS charges may apply.</p>${authConfigured()?'':'<p class="auth-setup-note">OTP is not connected in this preview. Do not enter a real number.</p>'}<p id="auth-error" class="form-error" role="alert"></p><button class="button wide" data-action="phone-otp" ${authConfigured()?'':'disabled'}>Send code</button>`)}
 async function phoneOtp(){try{await sendPhoneOtp($('#auth-phone').value.replace(/\s/g,''));openModal('<h2 id="modal-title">Enter your code</h2><p>Check the SMS sent to your number.</p><form id="otp-form"><label class="field"><span>6-digit code</span><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><p id="auth-error" class="form-error" role="alert"></p><button class="button wide" type="submit">Verify number</button></form>')}catch(err){$('#auth-error').textContent=err.message}}
-function verificationModal(){const status=verificationStatus(demoVerification);openModal(`<div class="modal-icon">${icon('shield')}</div><h2 id="modal-title">Driver verification</h2><p>You can publish a ride without the badge. To show Verified driver, both checks must be approved.</p><div class="verification-row"><div>${icon('car')}<strong>Driving licence</strong></div><span class="pill ${demoVerification.licence==='approved'?'':'neutral'}">${demoVerification.licence==='approved'?'Approved · Demo':'Not verified'}</span></div><div class="verification-row"><div>${icon('shield')}<strong>Aadhaar</strong></div><span class="pill ${demoVerification.aadhaar==='approved'?'':'neutral'}">${demoVerification.aadhaar==='approved'?'Approved · Demo':'Not verified'}</span></div><div class="status-box"><strong>${status==='verified'?'Verified badge preview':'Your account is not verified'}</strong>${status==='verified'?'Both sample checks are approved. New local listings will show a clearly labelled demo badge.':'Signing in does not verify your documents.'}</div><p>No documents are collected here. Real verification and secure review are not connected.</p><div class="preview-controls"><strong class="tiny">Preview controls only</strong><p>Try the badge states using fictional checks. This is not identity verification.</p><div class="actions"><button class="button small" data-action="demo-verified">Try approved checks</button><button class="button small light" data-action="demo-unverified">Try unverified</button></div></div>`)}
-function handleAction(action){const t=trips.find(x=>x.id===current);switch(action){case'publish-next':publishMove(1);break;case'publish-back':publishMove(-1);break;case'listen':{if(!('speechSynthesis' in window)){toast('Spoken help is not supported on this device.');break}const entry=SPEECH[view==='results'?'find':view]||SPEECH.trips;const text=entry[getLang()];speechSynthesis.cancel();const speech=new SpeechSynthesisUtterance(text);speech.lang=getLang()==='hi'?'hi-IN':'en-IN';speech.rate=.85;speech.onerror=()=>toast('Spoken help is unavailable. Please use the on-screen instructions.');speechSynthesis.speak(speech);break}case'close':closeModal();break;case'safe-yes':case'safe-no':if(t&&t.remote){const c=openCheck(t);closeModal();if(!c)break;const safe=action==='safe-yes';remoteDo(()=>backend.respondSafetyCheck(c.id,safe),safe?'Thanks. We will check again soon.':null).then(()=>{if(!safe){const nt=trips.find(x=>x.id===t.id)||t;sosModal(nt,'passenger_unsafe')}});break}if(t){const c=openCheck(t);if(!c){closeModal();break}const next=respondCheck(t,c.id,action==='safe-yes');saveTrip(next);if(action==='safe-yes'){closeModal();render();toast('Thanks. We will check again in '+SAFETY.checkinMinutes+' minutes.')}else{render();sosModal(next,'passenger_unsafe')}}break;case'sos':if(t&&t.remote){sosModal(t,'sos');remoteDo(()=>backend.triggerSos(t.id));break}if(t){const next=triggerSos(t);saveTrip(next);render();sosModal(next,'sos')}break;case'sos-cancel':clearInterval(sosTimer);{const el=$('#sos-countdown');if(el)el.textContent='Auto-call cancelled. Support has still been alerted.'}break;case'enable-alerts':Notification.requestPermission().then(()=>render());break;case'sim-check':case'sim-deviation':if(t){const next=addCheck(t,action==='sim-deviation'?'deviation':'periodic',Date.now(),action==='sim-deviation'?'14.2 km off route (simulated)':'');if(next===t){toast('Reply to the open safety check first.');break}saveTrip(next);render();safetyModal(next)}break;case'sim-noreply':if(t){let next=openCheck(t)?t:addCheck(t,'periodic');const c=openCheck(next);next={...next,safety:{...next.safety,checks:next.safety.checks.map(x=>x.id===c.id?{...x,respondBy:Date.now()-1}:x)}};const r=safetyTick(next,Date.now());saveTrip(r.trip);render();if(r.event==='escalated')sosModal(r.trip,'no_response')}break;case'lang-toggle':setLang(getLang()==='hi'?'en':'hi');location.reload();break;case'alert-route':if(REMOTE){if(needSignIn())break;remoteDo(()=>backend.addAlert({from:query.from,to:query.to}),'Alert saved. We will notify you about new rides on '+query.from+' → '+query.to+'.');break}try{alerts=addAlert(alerts,{from:query.from,to:query.to,date:null});persist();toast('Alert saved. You will hear about new rides on '+query.from+' → '+query.to+'.')}catch(e){toast(e.message)}break;case'share-trip':if(t)share({title:'My RideAlong trip',text:tripShareText(t)});break;case'invite-whatsapp':share({title:'Join me on RideAlong',text:inviteText(inviteCode()),url:appUrl('find')});break;case'copy-invite':copyText(inviteCode()).then(ok=>toast(ok?'Invite code copied.':'Copy not available. Your code is '+inviteCode()));break;case'install-app':if(installPrompt){installPrompt.prompt();installPrompt.userChoice.finally(()=>{installPrompt=null;render()})}break;case'dismiss-install':installDismissed=true;render();break;case'swap':{const a=$('#from').value;$('#from').value=$('#to').value;$('#to').value=a;break}case'reset-search':query={...query,from:'Delhi',to:'Jaipur',date:day,filter:'all'};render();break;case'profile':accountModal();break;case'edit-profile':profileModal();break;case'auth-google':case'auth-facebook':runSocial(action==='auth-google'?'google':'facebook');break;case'auth-phone':phoneModal();break;case'auth-email':emailModal();break;case'email-send':emailSend();break;case'phone-otp':phoneOtp();break;case'verification':verificationModal();break;case'demo-verified':demoVerification={licence:'approved',aadhaar:'approved'};verificationModal();break;case'demo-unverified':demoVerification={licence:'missing',aadhaar:'missing'};verificationModal();break;case'review':reviewModal();break;case'location':openLocationDisclosure();break;case'allow-location':useCurrentLocation();break;case'receipt':receiptModal();break;case'wallet':closeModal();navigate('wallet');break;case'signout':signOutUser().then(async()=>{signedInUser=null;await refreshRemote();accountModal();toast('Signed out.')});break;case'reset-confirm':openModal('<h2 id="modal-title">Reset your preview?</h2><p>This removes locally saved trips and listings from this browser only.</p><button class="button danger wide" data-action="reset-data">Reset demo data</button>');break;case'reset-data':rides=seeds.map(r=>({...r}));trips=[];ledger=[];receipts=[];alerts=[];persist();closeModal();navigate('find');toast('Preview reset.');break;case'about':openModal('<h2 id="modal-title">A first look at a shared journey.</h2><p>RideAlong is a working title, not a cleared brand. This is an ad-free, browser-local product prototype with sample profiles and simulated tracking.</p><p>No real bookings, payments, background tracking, OTP or emergency support are connected. Real launch needs a shared backend, identity checks, permission-based location, support and Android release testing.</p><p>There are no ad SDKs or analytics trackers in this version. Fonts load from Google Fonts.</p>');break;case'safety':openModal(`<div class="modal-icon">${icon('shield')}</div><h2 id="modal-title">A clear plan, from seat to street.</h2><ol class="safety-list"><li>Search by route, departure date and available seats.</li><li>Request a seat. The driver must accept.</li><li>Driver sharing opens 30 minutes before departure, with consent.</li><li>Both people confirm pickup separately at departure time.</li><li>Complete or cancel the journey to stop sharing.</li></ol><p>This prototype uses fictional rides and local data. No real safety or emergency service is available.</p>`);break;case'pickup':pickupModal();break;case'consent-sharing':if(t&&role==='driver'&&trackingAllowed(t,nowFor(t))){closeModal();applyTrip({...t,sharing:true});toast('Simulated location sharing started.')}else toast('Sharing is no longer available.');break;case'confirm-cancel':if(t&&t.remote){closeModal();remoteDo(()=>backend.cancelBooking(t.id),'Trip cancelled.');break}if(t){const next=transition(t,'cancel');if(t.status==='confirmed'){const i=rides.findIndex(r=>r.id===t.rideId);if(i>=0)rides[i]={...rides[i],seats:rides[i].seats+t.seats}}ledger=refundDiscount(ledger,t);closeModal();applyTrip(next);toast('Trip cancelled. Sharing is off.')}break;default:tripAction(action)}}
-document.addEventListener('click',e=>{const b=e.target.closest('button,[data-ride],[data-trip],[data-route]');if(!b)return;if(b.dataset.shareRide){e.stopPropagation();const r=rides.find(x=>x.id===b.dataset.shareRide);if(r)share({title:'RideAlong ride: '+r.from+' → '+r.to,text:rideShareText(r),url:appUrl('ride='+r.id)});return}if(b.dataset.setGender){if(REMOTE){if(needSignIn())return;const ref=b.dataset.rideRef;remoteDo(()=>backend.saveProfile({...memberProfile,gender:b.dataset.setGender}),'Saved. Gender can be changed later only through support.').then(()=>details(ref));return}memberProfile={...memberProfile,gender:b.dataset.setGender};persist();details(b.dataset.rideRef);return}if(b.dataset.removeAlert){if(REMOTE){remoteDo(()=>backend.removeAlert(b.dataset.removeAlert)).then(()=>accountModal());return}alerts=removeAlert(alerts,b.dataset.removeAlert);persist();accountModal();return}if(b.dataset.lang){if(b.dataset.lang!==getLang()){setLang(b.dataset.lang);location.reload()}return}if(b.dataset.discount){requestedDiscount=Number(b.dataset.discount);const ride=rides.find(r=>r.id===b.dataset.bookingRide);try{chooseDiscount(requestedDiscount,availableBalance(ledger,trips),ride.price*Number(query.seats)*100);const amount=ride.price*Number(query.seats)-requestedDiscount/100;$('#booking-total').innerHTML=money(amount)+'<small>Passenger total · app funds discount</small>';document.querySelectorAll('[data-discount]').forEach(el=>el.classList.toggle('selected',el===b))}catch(err){requestedDiscount=0;toast(err.message)}return}if(b.dataset.approveReceipt){reviewReceipt(b.dataset.approveReceipt,true);return}if(b.dataset.rejectReceipt){reviewReceipt(b.dataset.rejectReceipt,false);return}if(b.dataset.adjust){$('#price-adjust').value=b.dataset.adjust;updatePricePanel();return}if(b.dataset.date){$('#date').value=b.dataset.date==='today'?localDate():day;return}if(b.dataset.view){navigate(b.dataset.view);return}if(b.dataset.action){handleAction(b.dataset.action);return}if(b.dataset.ride){details(b.dataset.ride);return}if(b.dataset.request){requestSeat(b.dataset.request);return}if(b.dataset.negotiate){const amount=Number($('#offer-price').value),consent=$('#fallback-consent').checked;requestSeat(b.dataset.negotiate,amount,consent);return}if(b.dataset.route){const [from,to]=b.dataset.route.split('|');query={...query,from,to,date:day,originPoint:null};showResults();return}if(b.dataset.filter){query.filter=b.dataset.filter;render();return}if(b.dataset.tab){tab=b.dataset.tab;render();return}if(b.dataset.trip){current=b.dataset.trip;view='detail';role='passenger';clock='actual';render();window.scrollTo(0,0);return}if(b.dataset.role){role=b.dataset.role;render();return}if(b.dataset.pickup&&current){const t=trips.find(x=>x.id===current);if(t?.remote){closeModal();remoteDo(()=>backend.answerPickup(t.id,b.dataset.pickup==='yes'),'Your pickup answer is saved.');return}try{const next=answerPickup(t,role,b.dataset.pickup==='yes',nowFor(t));closeModal();applyTrip(next);toast('Your pickup answer is saved.')}catch(err){toast(err.message)}}});
+function verificationModal(){
+ if(REMOTE){void remoteVerificationModal();return;}
+ const status=verificationStatus(demoVerification);openModal(`<div class="modal-icon">${icon('shield')}</div><h2 id="modal-title">Driver verification</h2><p>You can publish a ride without the badge. To show Verified driver, both checks must be approved.</p><div class="verification-row"><div>${icon('car')}<strong>Driving licence</strong></div><span class="pill ${demoVerification.licence==='approved'?'':'neutral'}">${demoVerification.licence==='approved'?'Approved · Demo':'Not verified'}</span></div><div class="verification-row"><div>${icon('shield')}<strong>Aadhaar</strong></div><span class="pill ${demoVerification.aadhaar==='approved'?'':'neutral'}">${demoVerification.aadhaar==='approved'?'Approved · Demo':'Not verified'}</span></div><div class="status-box"><strong>${status==='verified'?'Verified badge preview':'Your account is not verified'}</strong>${status==='verified'?'Both sample checks are approved. New local listings will show a clearly labelled demo badge.':'Signing in does not verify your documents.'}</div><p>No documents are collected here. Real verification and secure review are not connected.</p><div class="preview-controls"><strong class="tiny">Preview controls only</strong><p>Try the badge states using fictional checks. This is not identity verification.</p><div class="actions"><button class="button small" data-action="demo-verified">Try approved checks</button><button class="button small light" data-action="demo-unverified">Try unverified</button></div></div>`)}
+function handleAction(action){const t=trips.find(x=>x.id===current);switch(action){case'publish-next':publishMove(1);break;case'publish-back':publishMove(-1);break;case'listen':{if(!('speechSynthesis' in window)){toast('Spoken help is not supported on this device.');break}const entry=SPEECH[view==='results'?'find':view]||SPEECH.trips;const text=entry[getLang()];speechSynthesis.cancel();const speech=new SpeechSynthesisUtterance(text);speech.lang=getLang()==='hi'?'hi-IN':'en-IN';speech.rate=.85;speech.onerror=()=>toast('Spoken help is unavailable. Please use the on-screen instructions.');speechSynthesis.speak(speech);break}case'close':closeModal();break;case'safe-yes':case'safe-no':if(t&&t.remote){const c=openCheck(t);closeModal();if(!c)break;const safe=action==='safe-yes';remoteDo(()=>backend.respondSafetyCheck(c.id,safe),safe?'Thanks. We will check again soon.':null).then(()=>{if(!safe){const nt=trips.find(x=>x.id===t.id)||t;sosModal(nt,'passenger_unsafe')}});break}if(t){const c=openCheck(t);if(!c){closeModal();break}const next=respondCheck(t,c.id,action==='safe-yes');saveTrip(next);if(action==='safe-yes'){closeModal();render();toast('Thanks. We will check again in '+SAFETY.checkinMinutes+' minutes.')}else{render();sosModal(next,'passenger_unsafe')}}break;case'sos':if(t&&t.remote){sosModal(t,'sos');remoteDo(()=>backend.triggerSos(t.id));break}if(t){const next=triggerSos(t);saveTrip(next);render();sosModal(next,'sos')}break;case'sos-cancel':clearInterval(sosTimer);{const el=$('#sos-countdown');if(el)el.textContent='Auto-call cancelled. Support has still been alerted.'}break;case'enable-alerts':Notification.requestPermission().then(()=>render());break;case'sim-check':case'sim-deviation':if(t){const next=addCheck(t,action==='sim-deviation'?'deviation':'periodic',Date.now(),action==='sim-deviation'?'14.2 km off route (simulated)':'');if(next===t){toast('Reply to the open safety check first.');break}saveTrip(next);render();safetyModal(next)}break;case'sim-noreply':if(t){let next=openCheck(t)?t:addCheck(t,'periodic');const c=openCheck(next);next={...next,safety:{...next.safety,checks:next.safety.checks.map(x=>x.id===c.id?{...x,respondBy:Date.now()-1}:x)}};const r=safetyTick(next,Date.now());saveTrip(r.trip);render();if(r.event==='escalated')sosModal(r.trip,'no_response')}break;case'lang-toggle':setLang(getLang()==='hi'?'en':'hi');location.reload();break;case'alert-route':if(REMOTE){if(needSignIn())break;remoteDo(()=>backend.addAlert({from:query.from,to:query.to}),'Alert saved. We will notify you about new rides on '+query.from+' → '+query.to+'.');break}try{alerts=addAlert(alerts,{from:query.from,to:query.to,date:null});persist();toast('Alert saved. You will hear about new rides on '+query.from+' → '+query.to+'.')}catch(e){toast(e.message)}break;case'share-trip':if(t)share({title:'My RideAlong trip',text:tripShareText(t)});break;case'invite-whatsapp':share({title:'Join me on RideAlong',text:inviteText(inviteCode()),url:appUrl('find')});break;case'copy-invite':copyText(inviteCode()).then(ok=>toast(ok?'Invite code copied.':'Copy not available. Your code is '+inviteCode()));break;case'install-app':if(installPrompt){installPrompt.prompt();installPrompt.userChoice.finally(()=>{installPrompt=null;render()})}break;case'dismiss-install':installDismissed=true;render();break;case'swap':{
+ const from=$('#from'),to=$('#to');
+ if(from&&to){[from.value,to.value]=[to.value,from.value];query.originPoint=null;}
+ break;
+}case'profile':accountModal();break;
+case'invite-options':openModal(`<h2 id="modal-title">Invite friends</h2>
+ <div class="invite-code small"><span>Your invite code</span><strong data-no-tr>${esc(inviteCode())}</strong></div>
+ <div class="actions"><button class="button" data-action="invite-whatsapp">${icon('share')} Invite on WhatsApp</button>
+ <button class="button light" data-action="copy-invite">Copy code</button></div>`);break;
+case'manage-alerts':openModal(`<div id="modal-title">${alertsPanel()}</div>`);break;
+case'account-language':languageModal();break;
+case'edit-profile':profileModal();break;case'auth-google':case'auth-facebook':runSocial(action==='auth-google'?'google':'facebook');break;case'auth-phone':phoneModal();break;case'auth-email':emailModal();break;case'email-resend':void emailSend($('#email-code-form'));break;case'phone-otp':phoneOtp();break;case'verification':verificationModal();break;case'demo-verified':demoVerification={licence:'approved',aadhaar:'approved'};verificationModal();break;case'demo-unverified':demoVerification={licence:'missing',aadhaar:'missing'};verificationModal();break;case'review':reviewModal();break;case'location':openLocationDisclosure();break;case'allow-location':useCurrentLocation();break;case'receipt':receiptModal();break;case'wallet':closeModal();navigate('wallet');break;case'signout':void signOut();break;case'reset-confirm':openModal('<h2 id="modal-title">Reset your preview?</h2><p>This removes locally saved trips and listings from this browser only.</p><button class="button danger wide" data-action="reset-data">Reset demo data</button>');break;case'reset-data':rides=seeds.map(r=>({...r}));trips=[];ledger=[];receipts=[];alerts=[];persist();closeModal();navigate('find');toast('Preview reset.');break;case'about':openModal('<h2 id="modal-title">A first look at a shared journey.</h2><p>RideAlong is a working title, not a cleared brand. This is an ad-free, browser-local product prototype with sample profiles and simulated tracking.</p><p>No real bookings, payments, background tracking, OTP or emergency support are connected. Real launch needs a shared backend, identity checks, permission-based location, support and Android release testing.</p><p>There are no ad SDKs or analytics trackers in this version. Fonts load from Google Fonts.</p>');break;case'safety':openModal(`<div class="modal-icon">${icon('shield')}</div><h2 id="modal-title">A clear plan, from seat to street.</h2><ol class="safety-list"><li>Search by route, departure date and available seats.</li><li>Request a seat. The driver must accept.</li><li>Driver sharing opens 30 minutes before departure, with consent.</li><li>Both people confirm pickup separately at departure time.</li><li>Complete or cancel the journey to stop sharing.</li></ol><p>This prototype uses fictional rides and local data. No real safety or emergency service is available.</p>`);break;case'pickup':pickupModal();break;case'consent-sharing':if(t&&role==='driver'&&trackingAllowed(t,nowFor(t))){closeModal();applyTrip({...t,sharing:true});toast('Simulated location sharing started.')}else toast('Sharing is no longer available.');break;case'confirm-cancel':if(t&&t.remote){closeModal();remoteDo(()=>backend.cancelBooking(t.id),'Trip cancelled.');break}if(t){const next=transition(t,'cancel');if(t.status==='confirmed'){const i=rides.findIndex(r=>r.id===t.rideId);if(i>=0)rides[i]={...rides[i],seats:rides[i].seats+t.seats}}ledger=refundDiscount(ledger,t);closeModal();applyTrip(next);toast('Trip cancelled. Sharing is off.')}break;default:tripAction(action)}}
+document.addEventListener('click',e=>{const b=e.target.closest('button,[data-ride],[data-trip],[data-route]');if(!b)return;if(b.dataset.shareRide){e.stopPropagation();const r=rides.find(x=>x.id===b.dataset.shareRide);if(r)share({title:'RideAlong ride: '+r.from+' → '+r.to,text:rideShareText(r),url:appUrl('ride='+r.id)});return}if(b.dataset.setGender){if(REMOTE){if(needSignIn())return;const ref=b.dataset.rideRef;remoteDo(()=>backend.saveProfile({gender:b.dataset.setGender}),'Seating details saved.').then(()=>details(ref));return}memberProfile={...memberProfile,gender:b.dataset.setGender};persist();details(b.dataset.rideRef);return}if(b.dataset.removeAlert){if(REMOTE){remoteDo(()=>backend.removeAlert(b.dataset.removeAlert)).then(()=>handleAction('manage-alerts'));return}alerts=removeAlert(alerts,b.dataset.removeAlert);persist();handleAction('manage-alerts');return}if(b.dataset.lang){if(b.dataset.lang!==getLang()){setLang(b.dataset.lang);location.reload()}return}if(b.dataset.discount){requestedDiscount=Number(b.dataset.discount);const ride=rides.find(r=>r.id===b.dataset.bookingRide);try{chooseDiscount(requestedDiscount,availableBalance(ledger,trips),ride.price*Number(query.seats)*100);const amount=ride.price*Number(query.seats)-requestedDiscount/100;$('#booking-total').innerHTML=money(amount)+'<small>Passenger total · app funds discount</small>';document.querySelectorAll('[data-discount]').forEach(el=>el.classList.toggle('selected',el===b))}catch(err){requestedDiscount=0;toast(err.message)}return}if(b.dataset.approveReceipt){reviewReceipt(b.dataset.approveReceipt,true);return}if(b.dataset.rejectReceipt){reviewReceipt(b.dataset.rejectReceipt,false);return}if(b.dataset.adjust){$('#price-adjust').value=b.dataset.adjust;updatePricePanel();return}if(b.dataset.date){
+ const date=$('#date');
+ if(date)date.value=b.dataset.date==='today'?localDate():day;
+ updateDateSelection();
+ return;
+}if(b.dataset.view){navigate(b.dataset.view);return}if(b.dataset.action){handleAction(b.dataset.action);return}if(b.dataset.ride){details(b.dataset.ride);return}if(b.dataset.request){requestSeat(b.dataset.request);return}if(b.dataset.negotiate){const amount=Number($('#offer-price').value),consent=$('#fallback-consent').checked;requestSeat(b.dataset.negotiate,amount,consent);return}if(b.dataset.route){
+ if(searchPending)return;
+ const [from,to]=b.dataset.route.split('|');
+ const form=$('#search-form');
+ query={...(form?readSearchForm(form):query),from,to,originPoint:null,filter:'all'};
+ if(form){form.elements.from.value=from;form.elements.to.value=to;}
+ void showResults();
+ return;
+}if(b.dataset.filter){query.filter=b.dataset.filter;render();return}if(b.dataset.tab){tab=b.dataset.tab;render();return}if(b.dataset.trip){current=b.dataset.trip;view='detail';role='passenger';clock='actual';render();window.scrollTo(0,0);return}if(b.dataset.role){role=b.dataset.role;render();return}if(b.dataset.pickup&&current){const t=trips.find(x=>x.id===current);if(t?.remote){closeModal();remoteDo(()=>backend.answerPickup(t.id,b.dataset.pickup==='yes'),'Your pickup answer is saved.');return}try{const next=answerPickup(t,role,b.dataset.pickup==='yes',nowFor(t));closeModal();applyTrip(next);toast('Your pickup answer is saved.')}catch(err){toast(err.message)}}});
 document.addEventListener('keydown',e=>{if(e.target.closest('button'))return;const card=e.target.closest('[data-ride]');if(card&&['Enter',' '].includes(e.key)){e.preventDefault();details(card.dataset.ride)}});
 document.addEventListener('input',e=>{if(e.target.id==='price-adjust')updatePricePanel()});
-document.addEventListener('change',e=>{if(e.target.id==='nearby-toggle'){query.nearby=e.target.checked;query.from=$('#from').value;query.to=$('#to').value;query.date=$('#date').value;query.seats=Number($('#seats').value);render();return}if(e.target.closest('#publish-form')&&['from','to'].includes(e.target.name))updatePricePanel();if(e.target.id==='sort'){query.sort=e.target.value;render()}if(e.target.id==='preview-clock'){clock=e.target.value;render()}});
-document.addEventListener('submit',e=>{if(e.target.id==='profile-form'){e.preventDefault();const f=new FormData(e.target),name=String(f.get('name')).trim(),car=String(f.get('car')).trim();if(!name){toast('Enter your name.');return}memberProfile={name,car,capacity:Number(f.get('capacity')),ac:f.get('ac')==='yes',gender:['female','male','other'].includes(f.get('gender'))?f.get('gender'):null};if(REMOTE){closeModal();remoteDo(()=>backend.saveProfile(memberProfile),'Profile saved.');return}persist();closeModal();if(view==='publish')render();toast('Profile saved. These details will be used for new rides.');return}if(e.target.id==='receipt-form'){e.preventDefault();submitReceipt(e.target);return}if(e.target.id==='review-form'){e.preventDefault();const f=new FormData(e.target),t=trips.find(x=>x.id===current);if(t?.remote){closeModal();remoteDo(()=>backend.leaveReview(t.id,Number(f.get('rating')),String(f.get('comment')||'')),'Your review is saved.');return}try{const updated=saveReview(t,role,Number(f.get('rating')),f.get('comment'));closeModal();applyTrip(updated);toast('Your review is saved. You can edit it later.')}catch(err){$('#review-error').textContent=err.message}return}if(e.target.id==='email-link-form'){e.preventDefault();const b=e.target.querySelector('[type=submit]');b.disabled=true;confirmEmailLink(new FormData(e.target).get('link')).then(afterSignIn).catch(err=>{$('#link-error').textContent=err.message;b.disabled=false});return}if(e.target.id==='email-code-form'){e.preventDefault();const b=e.target.querySelector('[type=submit]');b.disabled=true;confirmEmailCode(new FormData(e.target).get('code')).then(afterSignIn).catch(err=>{$('#auth-error').textContent=/expired|invalid/i.test(err.message)?'That code is wrong or expired. Request a new one.':err.message;b.disabled=false});return}if(e.target.id==='otp-form'){e.preventDefault();const code=new FormData(e.target).get('code');confirmPhoneOtp(code).then(async user=>{signedInUser=user;if(REMOTE){closeModal();await refreshRemote();toast(memberProfile.gender?'Signed in. Welcome back!':'Signed in. Please complete your profile.');if(!memberProfile.car||memberProfile.name==='RideAlong member')profileModal();return}accountModal();toast('Signed in.')}).catch(err=>{$('#auth-error').textContent=err.message});return}if(e.target.id==='search-form'){e.preventDefault();const f=new FormData(e.target);if(f.get('from').trim().toLowerCase()===f.get('to').trim().toLowerCase()){toast('Choose two different cities.');return}query={...query,from:f.get('from').trim(),to:f.get('to').trim(),originPoint:cityKey(f.get('from'))===cityKey(query.from)?query.originPoint:null,date:f.get('date'),seats:Number(f.get('seats'))};showResults();return}if(e.target.id==='publish-form'){e.preventDefault();const data=Object.fromEntries(new FormData(e.target));const error=$('#publish-error');if(data.from.trim().toLowerCase()===data.to.trim().toLowerCase()){error.textContent='Choose different departure and destination cities.';return}const departure=depart(data.date,data.time);if(!Number.isFinite(departure)||departure<=Date.now()){error.textContent='Departure must be in the future.';return}const r={...data,id:uid(),from:data.from.trim(),to:data.to.trim(),pickup:data.pickup.trim()||'Meeting point to be agreed',drop:data.drop.trim()||'Drop-off point to be agreed',driver:memberProfile.name,car:memberProfile.car,notes:data.notes.trim(),departure,price:Number(data.price),seats:Number(data.seats),duration:seeds.find(x=>cityKey(x.from)===cityKey(data.from)&&cityKey(x.to)===cityKey(data.to))?.duration||240,ac:memberProfile.ac,initials:memberProfile.name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),sample:false,bookingMode:data.bookingMode==='instant'?'instant':'approval',verification:{...demoVerification}};if(!r.from||!r.to||!r.driver||!r.pickup||!r.drop||!r.car||!Number.isInteger(r.price)||r.price<1||r.price>10000||!Number.isInteger(r.seats)||r.seats<1||r.seats>memberProfile.capacity||r.duration<15||r.duration>1440){error.textContent='Please enter valid route, car and seat details.';return}try{validateFare(r.from,r.to,r.price)}catch(e){error.textContent=e.message;return}let dates;try{dates=repeatDates(data.date,data.repeat||'once')}catch(e){error.textContent=e.message;return}const created=dates.map(date=>({...r,id:uid(),date,departure:depart(date,data.time)})).filter(x=>x.departure>Date.now());delete r.repeat;if(data.ladiesOnly==='yes'&&memberProfile.gender!=='female'){error.textContent='Only women drivers can publish ladies-only rides. Set your gender in Edit profile.';return}created.forEach(x=>{delete x.repeat;x.ladiesOnly=data.ladiesOnly==='yes';x.onboard={women:0,men:0}});if(REMOTE){if(needSignIn())return;const deps=created.map(x=>backend.istDeparture(x.date,data.time));remoteDo(()=>backend.publishRide({...r,ladiesOnly:data.ladiesOnly==='yes'},deps),deps.length>1?deps.length+' rides published for your commute.':'Ride published! Passengers can book it now.').then(out=>{if(out){tab='offered';navigate('trips')}});return}rides.unshift(...created);const matched=new Set(created.flatMap(x=>matchingAlerts(alerts,x).map(a=>a.id)));persist();tab='offered';navigate('trips');toast((created.length>1?created.length+' rides published for your commute.':'Ride published in your local preview.')+(matched.size?' '+matched.size+' saved route alert would be notified.':''))}});
+document.addEventListener('change',e=>{if(e.target.id==='date')updateDateSelection();if(e.target.closest('#publish-form')&&['from','to'].includes(e.target.name))updatePricePanel();if(e.target.id==='sort'){query.sort=e.target.value;render()}if(e.target.id==='preview-clock'){clock=e.target.value;render()}});
+document.addEventListener('submit',e=>{if(e.target.id==='profile-form'){e.preventDefault();void savePersonalDetails(e.target);return}if(e.target.id==='receipt-form'){e.preventDefault();submitReceipt(e.target);return}if(e.target.id==='review-form'){e.preventDefault();const f=new FormData(e.target),t=trips.find(x=>x.id===current);if(t?.remote){closeModal();remoteDo(()=>backend.leaveReview(t.id,Number(f.get('rating')),String(f.get('comment')||'')),'Your review is saved.');return}try{const updated=saveReview(t,role,Number(f.get('rating')),f.get('comment'));closeModal();applyTrip(updated);toast('Your review is saved. You can edit it later.')}catch(err){$('#review-error').textContent=err.message}return}if(e.target.id==='email-address-form'||e.target.id==='email-code-form'){
+ e.preventDefault();
+ void (e.target.id==='email-address-form'?emailSend(e.target):emailVerify(e.target));
+ return;
+}
+if(e.target.id==='otp-form'){e.preventDefault();const code=new FormData(e.target).get('code');confirmPhoneOtp(code).then(afterSignIn).catch(err=>{$('#auth-error').textContent=err.message});return}if(e.target.id==='search-form'){
+ e.preventDefault();
+ if(searchPending)return;
+ const next=readSearchForm(e.target);
+ const error=$('#search-error');
+ error.textContent='';
+ if(!next.from||!next.to||cityKey(next.from)===cityKey(next.to)){
+  error.textContent=tt('Choose two different cities.');
+  return;
+ }
+ query={...next,filter:'all'};
+ void showResults();
+ return;
+}if(e.target.id==='publish-form'){e.preventDefault();void submitRide(e.target)}});
+async function submitRide(form){
+ if(needSignIn()||publishStep!==1)return;
+ const data=Object.fromEntries(new FormData(form));
+ const error=$('#publish-error');
+ const submit=form.querySelector('[type="submit"]');
+ if(submit.disabled)return;
+ const time=depart(data.date,data.time);
+ const car=data.car.trim();
+ const seats=Number(data.seats);
+ const price=Number(data.price);
+ const ladiesOnly=data.ladiesOnly==='yes';
+ error.textContent='';
+ if(!car||!Number.isInteger(seats)||seats<1||seats>6){
+  error.textContent=tt('Enter your car model and select the seats available.');
+  return;
+ }
+ if(!Number.isFinite(time)||time<=Date.now()){
+  error.textContent=tt('Departure must be in the future.');
+  return;
+ }
+ if(ladiesOnly&&memberProfile.gender!=='female'){
+  error.textContent=tt('Only women drivers can publish ladies-only rides.');
+  return;
+ }
+ let dates;
+ try{
+  validateFare(data.from,data.to,price);
+  dates=repeatDates(data.date,data.repeat||'once');
+ }catch(err){
+  error.textContent=tt(err.message);
+  return;
+ }
+ const ride={
+  from:data.from.trim(),to:data.to.trim(),pickup:data.pickup.trim()||'Meeting point to be agreed',
+  drop:data.drop.trim()||'Drop-off point to be agreed',driver:memberProfile.name,car,
+  notes:data.notes.trim(),date:data.date,time:data.time,departure:time,price,seats,
+  duration:seeds.find(item=>cityKey(item.from)===cityKey(data.from)&&cityKey(item.to)===cityKey(data.to))?.duration||240,
+  ac:data.ac==='yes',initials:memberProfile.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase(),
+  sample:false,bookingMode:data.bookingMode==='instant'?'instant':'approval',
+  verification:{...demoVerification},ladiesOnly,onboard:{women:0,men:0}
+ };
+ const created=dates.map(date=>({...ride,id:uid(),date,departure:depart(date,data.time)}))
+  .filter(item=>item.departure>Date.now());
+ const vehicle={car,ac:ride.ac,capacity:Math.max(memberProfile.capacity,seats)};
+ submit.disabled=true;
+ try{
+  if(REMOTE){
+   const owner=backend.userId();
+   if(vehicle.car!==memberProfile.car||vehicle.ac!==memberProfile.ac||vehicle.capacity!==memberProfile.capacity){
+    await backend.saveProfile(vehicle);
+    if(owner!==backend.userId())return;
+    memberProfile={...memberProfile,...vehicle};
+   }
+   await backend.publishRide(ride,created.map(item=>backend.istDeparture(item.date,item.time)));
+   if(owner!==backend.userId())return;
+   await refreshRemote();
+  }else{
+   memberProfile={...memberProfile,...vehicle};
+   rides.unshift(...created);
+   persist();
+   const matches=new Set(created.flatMap(item=>matchingAlerts(alerts,item).map(alert=>alert.id)));
+   if(matches.size)toast('A saved route alert matches this ride.');
+  }
+  tab='offered';
+  navigate('trips');
+  toast(created.length>1?`${created.length} rides published.`:'Ride published.');
+ }catch(err){
+  error.textContent=tt(err.message);
+ }finally{
+  submit.disabled=false;
+ }
+}
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal()}});
-window.addEventListener('hashchange',()=>{const hash=location.hash.slice(1);if(['find','results','trips','publish','wallet'].includes(hash)){view=hash;current=null;render();window.scrollTo(0,0)}});
-setInterval(()=>{safetyScheduler();if(view==='detail'&&clock==='actual'&&!$('#modal').open){render()}},15000);
-if(REMOTE){document.body.classList.add('remote-mode');rides=[];trips=[];ledger=[];receipts=[];alerts=[];backend.init(()=>refreshRemote()).then(async()=>{try{popularCache=await backend.popularRoutes();const cfg=await backend.safetyConfig();if(cfg){SAFETY.emergencyNumber=cfg.emergency_number||SAFETY.emergencyNumber;SAFETY.supportNumber=cfg.support_number||null;SAFETY.checkinMinutes=cfg.checkin_minutes;SAFETY.responseMinutes=cfg.response_minutes}}catch{}await refreshRemote();backend.subscribe(async(kind,row)=>{if(kind==='notification'){toast(row.title);notifyUser(row.title)}await refreshRemote();if(kind==='safety'){const t=trips.find(x=>x.id===row.booking_id);if(t){current=t.id;view='detail';render();safetyModal(t)}}})}).catch(e=>toast('Could not connect: '+e.message))}
-setLang(getLang());const initial=location.hash.slice(1);if(['find','results','trips','publish','wallet'].includes(initial))view=initial;render();function openRideLink(){const m=location.hash.match(/^#ride=([\w-]+)$/);if(!m)return;const r=rides.find(x=>x.id===m[1]);if(!r){toast('This ride is no longer available.');return}query={...query,from:r.from,to:r.to,date:r.date};details(r.id)}openRideLink();window.addEventListener('hashchange',openRideLink);
+function syncRoute(){
+ const route=location.hash.slice(1);
+ if(appViews.has(route)){
+  view=route;
+  current=null;
+  render();
+  window.scrollTo(0,0);
+ }else if(!route||signedOut()){
+  view='find';
+  current=null;
+  render();
+ }
+ if(!signedOut())void openRideLink();
+}
+
+async function openRideLink(){
+ const match=location.hash.match(/^#ride=([\w-]+)$/);
+ if(!match||signedOut())return;
+ const id=match[1];
+ const owner=backend.userId();
+ let ride=rides.find(item=>item.id===id);
+ if(!ride&&REMOTE&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
+  try{ride=await backend.getRide(id)}catch{ride=null}
+  if(owner!==backend.userId()||location.hash!==`#ride=${id}`)return;
+  if(ride){
+   searchCache=[...searchCache.filter(item=>item.id!==id),ride];
+   mergeRemoteRides();
+  }
+ }
+ if(!ride){
+  toast('This ride is no longer available.');
+  return;
+ }
+ query={...query,from:ride.from,to:ride.to,date:ride.date};
+ details(ride.id);
+}
+
+window.addEventListener('hashchange',syncRoute);
+setInterval(()=>{safetyScheduler();if(view==='detail'&&clock==='actual'&&!$('#modal').open&&!signedOut())render()},15000);
+document.querySelectorAll('[data-nav-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.navIcon)});
+setLang(getLang());
+syncRoute();
+if(REMOTE){
+ document.body.classList.add('remote-mode');
+ rides=[];trips=[];ledger=[];receipts=[];alerts=[];
+ backend.init(()=>{
+  // Supabase invokes auth subscribers before releasing its auth lock.
+  setTimeout(()=>applyRemoteUser(backend.currentUser()),0);
+ },{
+  onGoogleError:authError,
+  onGoogleSuccess:afterSignIn
+ }).then(()=>applyRemoteUser(backend.currentUser())).catch(()=>{
+  applyRemoteUser(null);
+  authError('RideAlong could not connect. Check your connection and try again.');
+ });
+}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!window.Capacitor?.isNativePlatform?.())navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+
+// ---------------------------------------------------------------- driver document verification (live)
+const DOC_LABELS={licence:'Driving licence',aadhaar:'Aadhaar'};
+const STATUS_LABELS={missing:'Not uploaded',pending:'Under review',approved:'Approved',rejected:'Not approved',expired:'Expired',revoked:'Needs re-upload'};
+async function remoteVerificationModal(){
+ if(needSignIn())return;
+ let docs=[];
+ try{docs=await backend.myVerificationDocs()}catch(err){toast(err.message)}
+ const checks=memberProfile.verification||{};
+ const both=checks.licence==='approved'&&checks.aadhaar==='approved';
+ const card=type=>{
+  const status=checks[type]||'missing';
+  const latest=docs.find(d=>d.doc_type===type);
+  const canUpload=!['approved','pending'].includes(status);
+  return `<section class="verify-doc">
+   <div class="flex-between"><strong>${DOC_LABELS[type]}</strong><span class="pill ${status==='approved'?'':status==='pending'?'orange':'neutral'}">${tt(STATUS_LABELS[status]||status)}</span></div>
+   ${status==='rejected'&&latest?.reject_reason?`<p class="form-error">${esc(latest.reject_reason)}</p>`:''}
+   ${status==='revoked'?`<p class="tiny">${tt('Your account name changed, so please upload this document again.')}</p>`:''}
+   ${canUpload?`<form class="verify-form" data-doc="${type}">
+    <label class="field"><span>${tt('Photo or PDF')}${type==='aadhaar'?' · '+tt('masked Aadhaar (only last 4 digits visible)'):''}</span><input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
+    <label class="field"><span>${tt('Name exactly as on the document')}</span><input name="docName" value="${esc(memberProfile.name)}" maxlength="80" required autocomplete="off"></label>
+    <p class="verify-match tiny" aria-live="polite"></p>
+    <label class="field"><span>${tt('Last 4 characters of the document number')}</span><input name="last4" maxlength="4" pattern="[0-9A-Za-z]{4}" required autocomplete="off" inputmode="text"></label>
+    <p class="form-error verify-error" role="alert"></p>
+    <button class="button wide" type="submit">${tt('Upload for review')}</button>
+   </form>`:''}
+  </section>`;
+ };
+ openModal(`<div class="modal-icon">${icon('shield')}</div>
+  <h2 id="modal-title">Driver verification</h2>
+  <div class="status-box ${both?'':'warning'}"><strong>${both?tt('You have the Verified driver badge.'):tt('How to get the Verified driver badge')}</strong>
+   ${both?'':`<ol class="verify-rules"><li>${tt('Upload your driving licence and Aadhaar.')}</li><li>${tt('The name on both documents must match your account name:')} <b data-no-tr>${esc(memberProfile.name)}</b></li><li>${tt('Our team checks the photos, usually within 24 hours.')}</li></ol>`}
+  </div>
+  ${card('licence')}${card('aadhaar')}
+  <p class="tiny">${tt('Documents are private. Only you and the RideAlong review team can see them.')}</p>
+  ${memberProfile.isSupport?'<button class="button light wide" data-action="verify-queue">Review queue (support)</button>':''}`);
+ document.querySelectorAll('.verify-form [name=docName]').forEach(updateNameMatch);
+}
+function updateNameMatch(input){
+ const out=input.closest('form').querySelector('.verify-match');
+ const ok=namesMatch(input.value,memberProfile.name);
+ out.textContent=ok?tt('✓ Name matches your account'):tt('✗ Name does not match your account name');
+ out.className='verify-match tiny '+(ok?'ok':'bad');
+}
+async function submitVerification(form){
+ const f=new FormData(form),btn=form.querySelector('[type=submit]'),err=form.querySelector('.verify-error');
+ err.textContent='';
+ if(!namesMatch(f.get('docName'),memberProfile.name)){err.textContent=tt('The name on the document must match your account name. Fix your name in Personal details first if it is wrong.');return}
+ btn.disabled=true;btn.textContent=tt('Uploading…');
+ try{
+  await backend.uploadVerification(form.dataset.doc,f.get('file'),String(f.get('docName')).trim(),String(f.get('last4')).trim());
+  await refreshRemote();
+  toast('Uploaded. We will review it soon.');
+  remoteVerificationModal();
+ }catch(e){err.textContent=e.message;btn.disabled=false;btn.textContent=tt('Upload for review')}
+}
+async function verificationQueueModal(){
+ let list=[];
+ try{list=await backend.pendingVerifications()}catch(err){toast(err.message);return}
+ openModal(`<h2 id="modal-title">Review queue</h2>${list.length?list.map(d=>`<section class="verify-doc" data-no-tr>
+   <div class="flex-between"><strong>${DOC_LABELS[d.doc_type]}</strong><span class="pill ${namesMatch(d.name_on_document,d.account_name)?'':'orange'}">${namesMatch(d.name_on_document,d.account_name)?'Name matches':'Name mismatch'}</span></div>
+   <p>Account: <b>${esc(d.account_name)}</b><br>On document: <b>${esc(d.name_on_document)}</b> · ends ${esc(d.last4)}</p>
+   <div class="actions"><button class="button small light" data-doc-view="${esc(d.file_path)}">View document</button>
+   <button class="button small" data-review="${d.id}" data-approve="1">Approve</button>
+   <button class="button small danger" data-review="${d.id}" data-approve="0">Reject</button></div>
+   <input class="reject-reason" data-for="${d.id}" placeholder="Reason if rejecting (e.g. photo unclear)" maxlength="160">
+  </section>`).join(''):'<p>No documents waiting for review.</p>'}`);
+}
+document.addEventListener('input',e=>{if(e.target.matches('.verify-form [name=docName]'))updateNameMatch(e.target)});
+document.addEventListener('submit',e=>{if(e.target.classList?.contains('verify-form')){e.preventDefault();void submitVerification(e.target)}});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-doc-view],[data-review],[data-action="verify-queue"]');if(!b)return;
+ if(b.dataset.action==='verify-queue'){e.stopPropagation();void verificationQueueModal();return}
+ if(b.dataset.docView){try{window.open(await backend.documentUrl(b.dataset.docView),'_blank','noopener')}catch(err){toast(err.message)}return}
+ if(b.dataset.review){
+  const approve=b.dataset.approve==='1';
+  const reason=document.querySelector(`.reject-reason[data-for="${b.dataset.review}"]`)?.value||null;
+  b.disabled=true;
+  try{await backend.reviewVerification(Number(b.dataset.review),approve,reason);toast(approve?'Approved.':'Rejected.');void verificationQueueModal()}
+  catch(err){toast(err.message);b.disabled=false}
+ }
+},true);

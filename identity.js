@@ -9,3 +9,6 @@ export function saveReview(trip,author,rating,comment='',now=Date.now()){
  const prior=trip.reviews?.[author];
  return {...trip,reviews:{...trip.reviews,[author]:{rating,comment:text,createdAt:prior?.createdAt??now,updatedAt:now,edited:!!prior}}};
 }
+// Same rule as SQL public.name_key / names_match: letters only, case and word order ignored.
+export function nameKey(name){return String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ')}
+export function namesMatch(a,b){const k=nameKey(a);return k!==''&&k===nameKey(b)}
