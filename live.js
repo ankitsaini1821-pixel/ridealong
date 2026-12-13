@@ -29,4 +29,4 @@ async function load(){
  meta.innerHTML=`<p class="lv-muted">Last update ${ago(last.at)}${last.acc?` · ±${Math.round(last.acc)} m`:''}${info?.kmh!=null?` · ${info.kmh} km/h`:''}</p>
  <div class="lv-row"><a class="lv-btn" href="https://www.google.com/maps/dir/?api=1&destination=${last.lat},${last.lng}" target="_blank" rel="noopener">🧭 Navigate to them</a>${v.sos?'<a class="lv-btn red" href="tel:112">Call 112</a>':''}</div>`;
 }
-load();setInterval(load,15000);window.addEventListener('hashchange',()=>location.reload());
+await init().catch(()=>{});load();setInterval(load,10000);window.addEventListener('hashchange',()=>location.reload());
