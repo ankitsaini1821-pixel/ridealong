@@ -112,7 +112,7 @@ export function mapTrip(b,ride,{me,driver,passenger,reviews=[],checks=[],inciden
 export function mapProfile(p){
  return p?{
   name:p.name,car:p.car||'',capacity:p.capacity||4,ac:p.ac!==false,
-  gender:p.gender||null,phone:p.phone||null,referralCode:p.referral_code||null,isSupport:!!p.is_support,
+  gender:p.gender||null,phone:p.phone||null,emergencyContacts:Array.isArray(p.emergency_contacts)?p.emergency_contacts:[],referralCode:p.referral_code||null,isSupport:!!p.is_support,
   verification:{licence:p.licence_status||'missing',aadhaar:p.aadhaar_status||'missing'}
  }:null;
 }
@@ -199,6 +199,7 @@ export function subscribe(onChange){
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:`user_id=eq.${userId()}`},p=>onChange('notification',p.new))
   .on('postgres_changes',{event:'*',schema:'public',table:'bookings'},p=>onChange('booking',p.new))
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},p=>onChange('message',p.new))
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},p=>onChange('message_seen',p.new))
   .subscribe();
  return ()=>sb.removeChannel(ch);
 }
@@ -243,3 +244,17 @@ export async function sendMessage(bookingId,body){fail((await sb.from('messages'
 
 export async function chatSummaries(ids){if(!ids.length)return {};const me=userId();const {data,error}=await sb.from('messages').select('id,booking_id,sender_id,body,created_at').in('booking_id',ids).order('id',{ascending:false}).limit(500);fail(error);const out={};for(const m of data||[])if(!out[m.booking_id])out[m.booking_id]={lastId:m.id,body:m.body,at:Date.parse(m.created_at),mine:m.sender_id===me};return out}
 export async function savePushToken(token){fail((await sb.rpc('save_push_token',{p_token:token,p_platform:'android'})).error)}
+
+// realtime chat extras, SOS and live share
+export async function markSeen(bookingId){const {error}=await sb.rpc('mark_messages_seen',{p_booking:bookingId});if(error)console.warn(error.message)}
+export function typingChannel(bookingId,onTyping){
+ if(!sb)return {ping(){},close(){}};
+ const ch=sb.channel('typing-'+bookingId,{config:{broadcast:{self:false}}}).on('broadcast',{event:'typing'},m=>{if(m.payload?.user!==userId())onTyping()}).subscribe();
+ let last=0;return {ping(){if(Date.now()-last<2500)return;last=Date.now();ch.send({type:'broadcast',event:'typing',payload:{user:userId()}})},close(){sb.removeChannel(ch)}};
+}
+export async function startLiveShare(bookingId){const {data,error}=await sb.rpc('start_live_share',{p_booking:bookingId});fail(error);return data}
+export async function stopLiveShare(token){fail((await sb.rpc('stop_live_share',{p_token:token})).error)}
+export async function postLivePoint(token,lat,lng,acc){const {error}=await sb.rpc('post_live_point',{p_token:token,p_lat:lat,p_lng:lng,p_accuracy:acc??null});if(error)throw new Error(error.message)}
+export async function sosNow(bookingId){const {data,error}=await sb.rpc('sos_now',{p_booking:bookingId});fail(error);return data}
+export async function saveEmergencyContacts(list){fail((await sb.from('profiles').update({emergency_contacts:list}).eq('id',userId())).error)}
+export async function viewLiveShare(token){const {data,error}=await sb.rpc('view_live_share',{p_token:token});fail(error);return data}

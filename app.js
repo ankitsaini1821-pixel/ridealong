@@ -385,7 +385,7 @@ function tripView(){const t=trips.find(x=>x.id===current);if(!t){view='trips';re
 function safetyCard(t,now){if(t.gender!=='female'||TERMINAL.has(t.status))return '';const on=safetyApplies(t,now),open=openCheck(t),inc=t.safety?.incident&&!t.safety.incident.resolvedAt;return `<div class="side-card safety-card ${inc?'alarm':''}"><div class="flex-between"><h3>🛡️ Women Safety Shield</h3><span class="pill ${on?'pink':'neutral'}">${on?'ON':'Starts at departure'}</span></div>${inc?`<div class="status-box warning"><strong>RideAlong support has been alerted.</strong>Our team will call you. Call 112 if you are in danger.</div>`:open?`<div class="status-box pink-box"><strong>${open.kind==='deviation'?'Your car has left the usual route.':'Safety check: are you safe?'}</strong>Reply before ${formatTime(open.respondBy)} or support will call you.</div><div class="actions"><button class="button" data-action="safe-yes">Yes, I'm safe</button><button class="button danger" data-action="safe-no">No, I need help</button></div>`:`<p>${on?`Next "Are you safe?" check at ${formatTime(nextCheckAt(t))}. You'll also be alerted if the car leaves the route.`:`Every ${SAFETY.checkinMinutes} minutes we'll ask if you're safe, and alert you if the car leaves the route.`}</p>`}<button class="button sos-button wide" data-action="sos">SOS · Emergency help</button>${'Notification' in window&&Notification.permission==='default'?'<button class="subtle-link" data-action="enable-alerts">Turn on safety alerts</button>':''}<div class="preview-controls"><strong class="tiny">Preview controls</strong><div class="actions"><button class="button small light" data-action="sim-check">Simulate check-in</button><button class="button small light" data-action="sim-deviation">Simulate route change</button><button class="button small light" data-action="sim-noreply">Simulate no reply</button></div></div></div>`}
 function safetyModal(t){const c=openCheck(t);if(!c)return;openModal(`<div class="safety-modal"><div class="modal-icon">🛡️</div><span class="pill pink">${c.kind==='deviation'?'Route alert':'Safety check'}</span><h2 id="modal-title">${c.kind==='deviation'?'Your car has left the usual route. Are you safe?':'Are you safe?'}</h2><p>${esc(t.from)} → ${esc(t.to)} · ${esc(t.driver)} · ${esc(t.car)}${c.detail?' · '+esc(c.detail):''}</p><button class="button wide big-safe" data-action="safe-yes">Yes, I'm safe</button><button class="button danger wide big-help" data-action="safe-no">No, I need help</button><p class="tiny">No reply by ${formatTime(c.respondBy)} → RideAlong support will call you.</p></div>`);notifyUser(c.kind==='deviation'?'Route alert: are you safe?':'RideAlong safety check: are you safe?')}
 let sosTimer=null;
-function sosModal(t,reason){clearInterval(sosTimer);let left=SAFETY.sosCountdownSeconds;const tel=n=>'tel:'+n.replace(/[^\d+]/g,'');openModal(`<div class="sos-modal"><div class="sos-ring">SOS</div><h2 id="modal-title">${reason==='no_response'?'We could not reach you.':'Help is on the way.'}</h2><p>RideAlong support has your trip, driver and last location, and will call you now.</p><div class="sos-countdown" id="sos-countdown">Calling ${SAFETY.emergencyNumber} in <strong>${left}</strong>…</div><button class="button light wide" data-action="sos-cancel">Cancel auto-call</button><a class="button danger wide sos-call" href="${tel(SAFETY.emergencyNumber)}">📞 Call ${SAFETY.emergencyNumber} now</a>${SAFETY.supportNumber?`<a class="button wide" href="${tel(SAFETY.supportNumber)}">📞 Call RideAlong support</a>`:'<button class="button wide" disabled>📞 RideAlong support line (set before launch)</button>'}<button class="button ghost wide" data-action="share-trip">Share live trip on WhatsApp</button><p class="tiny">Preview: no real support call is placed. Your phone dialer opens for ${SAFETY.emergencyNumber}; tap call to connect.</p></div>`);sosTimer=setInterval(()=>{left--;const el=$('#sos-countdown');if(!el){clearInterval(sosTimer);return}if(left<=0){clearInterval(sosTimer);el.innerHTML='Opening dialer…';location.href=tel(SAFETY.emergencyNumber);return}el.innerHTML=`Calling ${SAFETY.emergencyNumber} in <strong>${left}</strong>…`},1000)}
+function sosModal(t,reason,link){clearInterval(sosTimer);let left=SAFETY.sosCountdownSeconds;const tel=n=>'tel:'+n.replace(/[^\d+]/g,'');openModal(`<div class="sos-modal"><div class="sos-ring">SOS</div><h2 id="modal-title">${reason==='no_response'?'We could not reach you.':'Help is on the way.'}</h2><p>RideAlong support has your trip, driver and last location, and will call you now.</p><div class="sos-countdown" id="sos-countdown">Calling ${SAFETY.emergencyNumber} in <strong>${left}</strong>…</div><button class="button light wide" data-action="sos-cancel">Cancel auto-call</button><a class="button danger wide sos-call" href="${tel(SAFETY.emergencyNumber)}">📞 Call ${SAFETY.emergencyNumber} now</a>${SAFETY.supportNumber?`<a class="button wide" href="${tel(SAFETY.supportNumber)}">📞 Call RideAlong support</a>`:'<button class="button wide" disabled>📞 RideAlong support line (set before launch)</button>'}${sosContactButtons(t,link)}<p class="tiny">Preview: no real support call is placed. Your phone dialer opens for ${SAFETY.emergencyNumber}; tap call to connect.</p></div>`);sosTimer=setInterval(()=>{left--;const el=$('#sos-countdown');if(!el){clearInterval(sosTimer);return}if(left<=0){clearInterval(sosTimer);el.innerHTML='Opening dialer…';location.href=tel(SAFETY.emergencyNumber);return}el.innerHTML=`Calling ${SAFETY.emergencyNumber} in <strong>${left}</strong>…`},1000)}
 function notifyUser(title){try{if('Notification' in window&&Notification.permission==='granted'&&document.visibilityState!=='visible')new Notification(title,{body:'Tap to open RideAlong.',icon:'icon-192.png',tag:'saath-safety',requireInteraction:true})}catch{}if(navigator.vibrate)navigator.vibrate([300,150,300])}
 function saveTrip(next){trips=trips.map(x=>x.id===next.id?next:x);persist()}
 function safetyScheduler(){let changed=false;for(const t of trips){if(t.remote)continue;const {trip:next,event}=safetyTick(t,Date.now());if(!event)continue;saveTrip(next);changed=true;if(event==='check'){notifyUser('RideAlong safety check: are you safe?');if(current===next.id&&!$('#modal').open)safetyModal(next)}else if(event==='escalated'){notifyUser('RideAlong support is calling you');if(current===next.id)sosModal(next,'no_response')}}if(changed&&view==='detail'&&!$('#modal').open)render()}
@@ -476,6 +476,12 @@ async function loadRemoteSettings(owner){
 }
 
 async function onRemoteEvent(kind,row){
+ if(kind==='message'||kind==='message_seen'){
+  if($('#chat')&&$('#chat').dataset.booking===row.booking_id)await loadChat();
+  void refreshChatSummary();
+  return;
+ }
+ if(kind==='notification'&&row.kind==='message'&&$('#chat')?.dataset.booking===row.booking_id)return;
  if(kind==='notification'){
   toast(row.title);
   notifyUser(row.title);
@@ -1041,8 +1047,10 @@ function contactCard(t){
  const canChat=['pending','confirmed','in_progress','completed'].includes(t.status);
  return `<div class="side-card contact-card">
   <h3>${tt('Contact')} ${esc(t.myRole==='driver'?t.passengerName:t.driver)}</h3>
-  ${canCall?`<button class="button wide call-button" data-action="call-contact">📞 ${tt('Call')} ${other}</button>`:`<p class="tiny">${tt('Calling opens once the booking is confirmed.')}</p>`}
+  ${canCall?liveSafetyBar(t):''}
+ ${canCall?`<button class="button wide call-button" data-action="call-contact">📞 ${tt('Call')} ${other}</button>`:`<p class="tiny">${tt('Calling opens once the booking is confirmed.')}</p>`}
   ${canChat?`<div class="chat" id="chat" data-booking="${esc(t.id)}"><div class="chat-list" id="chat-list"><p class="tiny">${tt('Loading messages…')}</p></div>
+   <div class="typing" id="typing" hidden>${esc(t.myRole==='driver'?t.passengerName:t.driver)} ${tt('is typing…')}</div>
    <form id="chat-form" class="chat-form"><input name="body" maxlength="500" placeholder="${tt('Write a message')}" autocomplete="off" required><button class="button small" type="submit">${tt('Send')}</button></form></div>`:''}
  </div>`;
 }
@@ -1053,7 +1061,8 @@ async function loadChat(){
   const msgs=await backend.listMessages(id);
   if(!$('#chat')||$('#chat').dataset.booking!==id)return;
   const me=backend.userId();
-  list.innerHTML=msgs.length?msgs.map(m=>`<div class="bubble ${m.sender_id===me?'me':''}"><span>${esc(m.body)}</span><time>${formatTime(Date.parse(m.created_at))}</time></div>`).join(''):`<p class="tiny">${tt('No messages yet. Say hello!')}</p>`;
+  list.innerHTML=msgs.length?msgs.map(m=>`<div class="bubble ${m.sender_id===me?'me':''}"><span>${esc(m.body)}</span><time>${formatTime(Date.parse(m.created_at))}${m.sender_id===me?` <i class="tick ${m.seen_at?'seen':''}" title="${m.seen_at?tt('Seen'):tt('Sent')}">${m.seen_at?'✓✓':'✓'}</i>`:''}</time></div>`).join(''):`<p class="tiny">${tt('No messages yet. Say hello!')}</p>`;
+  if(msgs.some(m=>m.sender_id!==me&&!m.seen_at)&&document.visibilityState==='visible')void backend.markSeen(id);
   list.scrollTop=list.scrollHeight;
  }catch(err){list.innerHTML=`<p class="form-error">${esc(err.message)}</p>`}
 }
@@ -1122,6 +1131,7 @@ async function ensurePush(){
   const {registerPush}=await import('./native-push.js');
   await registerPush({
    onToken:t=>{localStorage.setItem('ra-push-token',t);backend.savePushToken(t).catch(e=>console.warn('push token save failed',e))},
+   onForeground:d=>{toast(`🔔 ${d.title||'RideAlong'}${d.body?' — '+d.body:''}`);void refreshRemote().then(refreshChatSummary);if(view==='chat'&&$('#chat'))void loadChat()},
    onOpen:async d=>{
     if(!d.booking_id){navigate('trips');return}
     await refreshRemote();
@@ -1133,3 +1143,87 @@ async function ensurePush(){
  }catch(err){pushStarted=false;console.warn('push setup failed',err)}
 }
 setInterval(ensurePush,5000);setTimeout(ensurePush,1500);
+
+// ---------------------------------------------------------------- live location share + SOS for everyone
+const LIVE_BASE='https://ankitsaini1821-pixel.github.io/ridealong/live.html#';
+const liveUrl=tok=>LIVE_BASE+tok;
+let liveTimer=null;
+const liveState=()=>{try{return JSON.parse(localStorage.getItem('ra-live')||'null')}catch{return null}};
+function liveSafetyBar(t){
+ const on=liveState()?.booking===t.id;
+ return `<div class="live-bar">${on?`<span class="pill live-pill">📍 ${tt('Sharing live')}</span><button class="button light small" data-action="live-again">${tt('Send link')}</button><button class="button light small" data-action="live-stop">${tt('Stop')}</button>`
+  :`<button class="button light wide" data-action="live-share">📍 ${tt('Share live location')}</button>`}
+  <button class="button danger wide sos-all" data-action="sos-all">🆘 SOS</button></div>`;
+}
+async function getPrecise(){
+ if(window.Capacitor?.isNativePlatform?.()){const m=await import('./native-location.js');return m.precisePosition()}
+ return new Promise((ok,bad)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(ok,bad,{enableHighAccuracy:true,timeout:20000,maximumAge:10000}):bad(new Error('Location is not available.')));
+}
+async function postPointOnce(){
+ const st=liveState();if(!st)return;
+ try{const p=await getPrecise();await backend.postLivePoint(st.token,p.coords.latitude,p.coords.longitude,p.coords.accuracy)}
+ catch(err){if(/ended/i.test(err.message))stopPosting();else console.warn('live point',err.message)}
+}
+function startPosting(token,bookingId){
+ localStorage.setItem('ra-live',JSON.stringify({token,booking:bookingId,since:Date.now()}));
+ clearInterval(liveTimer);void postPointOnce();liveTimer=setInterval(postPointOnce,30000);
+}
+function stopPosting(){clearInterval(liveTimer);liveTimer=null;localStorage.removeItem('ra-live')}
+if(liveState())startPosting(liveState().token,liveState().booking);
+function liveMessage(t,link,sos){
+ const who=t.myRole==='driver'?tt('driving'):`${tt('with')} ${t.driver}${t.car?' ('+t.car+(t.carColor?', '+t.carColor:'')+')':''}`;
+ return `${sos?'🆘 SOS! I need help. ':''}📍 ${tt("I'm on a RideAlong trip")} ${t.from} → ${t.to} ${who}. ${tt('Track my live location')}: ${link}${memberProfile?.name?' — '+memberProfile.name:''}`;
+}
+function sosContactButtons(t,link){
+ const list=(memberProfile?.emergencyContacts||[]).filter(c=>c?.phone);
+ const msg=encodeURIComponent(liveMessage(t,link||'',true));
+ const digits=p=>String(p).replace(/[^\d]/g,'').replace(/^0+/,'').replace(/^(\d{10})$/,'91$1');
+ const btns=list.map(c=>`<a class="button wide" href="https://wa.me/${digits(c.phone)}?text=${msg}" target="_blank">💬 WhatsApp ${esc(c.name||c.phone)}</a><a class="button light wide" href="sms:${esc(c.phone)}?body=${msg}">📩 SMS ${esc(c.name||c.phone)}</a>`).join('');
+ return (link?`<p class="tiny">${tt('Live location link')}: <a href="${esc(link)}" target="_blank">${esc(link)}</a></p>`:'')+
+  (btns||`<button class="button light wide" data-action="emergency-contacts">➕ ${tt('Add emergency contacts')}</button>`)+
+  (link?`<button class="button ghost wide" data-action="live-again">${tt('Share link on any app')}</button>`:'');
+}
+function emergencyContactsModal(){
+ const list=[...(memberProfile?.emergencyContacts||[]),{},{},{}].slice(0,3);
+ openModal(`<div class="contacts-modal"><h2 id="modal-title">🆘 ${tt('Emergency contacts')}</h2><p>${tt('In an SOS we send these people your live location link.')}</p>
+ <form id="contacts-form">${list.map((c,i)=>`<div class="contact-row"><input name="n${i}" placeholder="${tt('Name')} (${tt('e.g.')} Maa)" maxlength="40" value="${esc(c.name||'')}"><input name="p${i}" type="tel" inputmode="tel" placeholder="+91 98xxxxxxxx" maxlength="16" value="${esc(c.phone||'')}"></div>`).join('')}
+ <button class="button wide" type="submit">${tt('Save contacts')}</button></form></div>`);
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='contacts-form')return;e.preventDefault();
+ const f=e.target.elements,list=[];
+ for(let i=0;i<3;i++){const name=f['n'+i].value.trim(),raw=f['p'+i].value.replace(/[\s-]/g,'');if(!raw)continue;
+  const phone=/^\d{10}$/.test(raw)?'+91'+raw:raw;if(!/^\+?\d{10,15}$/.test(phone)){toast(tt('Check the phone number for')+' '+(name||'#'+(i+1)));return}
+  list.push({name:name||phone,phone})}
+ try{await backend.saveEmergencyContacts(list);if(memberProfile)memberProfile.emergencyContacts=list;closeModal();toast(tt('Emergency contacts saved'))}catch(err){toast(err.message)}
+});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-action="live-share"],[data-action="live-again"],[data-action="live-stop"],[data-action="sos-all"],[data-action="emergency-contacts"]');if(!b)return;
+ e.stopPropagation();e.preventDefault();
+ const a=b.dataset.action,t=trips.find(x=>x.id===current);
+ if(a==='emergency-contacts'){emergencyContactsModal();return}
+ if(!t){toast(tt('Open the trip first.'));return}
+ try{
+  if(a==='live-stop'){const st=liveState();stopPosting();if(st)await backend.stopLiveShare(st.token).catch(()=>{});toast(tt('Live sharing stopped'));render();return}
+  if(a==='sos-all'){
+   b.disabled=true;let tok=null;
+   try{tok=await backend.sosNow(t.id)}catch(err){toast(err.message)}
+   if(tok)startPosting(tok,t.id);
+   sosModal(t,'sos',tok?liveUrl(tok):null);notifyUser('SOS sent');return;
+  }
+  const tok=a==='live-again'&&liveState()?.booking===t.id?liveState().token:await backend.startLiveShare(t.id);
+  startPosting(tok,t.id);render();
+  share({title:tt('My live location'),text:liveMessage(t,liveUrl(tok),false)});
+ }catch(err){toast(err.message)}finally{b.disabled=false}
+},true);
+// typing indicator for the open chat
+let typing=null,typingHide=null;
+function syncTyping(){
+ const id=$('#chat')?.dataset.booking;
+ if(typing&&typing.id===id)return;
+ typing?.ch.close();typing=null;
+ if(!id||!REMOTE)return;
+ typing={id,ch:backend.typingChannel(id,()=>{const el=$('#typing');if(!el)return;el.hidden=false;clearTimeout(typingHide);typingHide=setTimeout(()=>{const x=$('#typing');if(x)x.hidden=true},3500)})};
+}
+new MutationObserver(syncTyping).observe(document.getElementById('app'),{childList:true,subtree:true});
+document.addEventListener('input',e=>{if(e.target.closest?.('#chat-form'))typing?.ch.ping()});

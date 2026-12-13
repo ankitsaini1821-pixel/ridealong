@@ -477,3 +477,16 @@ body[data-auth="loading"] > .header,
 body[data-auth="loading"] > footer,
 body[data-auth="loading"] > .mobile-nav,body[data-auth="signed-out"] > .header,body[data-auth="signed-out"] > footer,body[data-auth="signed-out"] > .mobile-nav{display:none!important}
 .signin-layout{background:var(--bg)!important}
+/* realtime chat + live share + SOS */
+.tick{font-style:normal;font-size:.72rem;opacity:.75;margin-left:3px}.tick.seen{color:#7fd8ff;opacity:1}
+.typing{font-size:.8rem;color:var(--green);padding:2px 6px;animation:pulse 1.4s infinite}
+.live-bar{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:6px 0 10px}
+.live-bar .live-pill{grid-column:1/-1;justify-self:start;background:#1e3a30!important;color:#8fe0c2!important;animation:pulse 1.8s infinite}
+.live-bar .button.light.small{justify-self:stretch}
+.live-bar>.button.wide:first-child{grid-column:1}
+.sos-all{background:#c8372d!important;color:#fff!important;font-weight:800;min-width:96px;box-shadow:0 0 0 0 #c8372d88;animation:sosPulse 2s infinite}
+@keyframes sosPulse{0%{box-shadow:0 0 0 0 #c8372d88}70%{box-shadow:0 0 0 12px #c8372d00}100%{box-shadow:0 0 0 0 #c8372d00}}
+.contacts-modal form{display:grid;gap:10px;margin-top:10px}.contact-row{display:grid;grid-template-columns:1fr 1.3fr;gap:8px}
+.contact-row input{border:1px solid var(--line);border-radius:12px;padding:11px;min-width:0}
+.sos-modal,.sos-modal *{max-width:100%;overflow-wrap:anywhere}.sos-modal .button{white-space:normal}#modal{max-width:min(520px,calc(100vw - 24px))}
+#toast{background:#e9e4da!important;color:#1b1a18!important;font-weight:600}

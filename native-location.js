@@ -690,8 +690,14 @@ async function currentPosition() {
   if (permissions.coarseLocation !== "granted") throw new Error("Location permission was not granted. You can enter your city instead.");
   return Geolocation2.getCurrentPosition({ enableHighAccuracy: false, timeout: 15e3, maximumAge: 6e4 });
 }
+async function precisePosition() {
+  const permissions = await Geolocation2.requestPermissions({ permissions: ["location"] });
+  if (permissions.location !== "granted") throw new Error("Allow precise location to share your live position.");
+  return Geolocation2.getCurrentPosition({ enableHighAccuracy: true, timeout: 2e4, maximumAge: 1e4 });
+}
 export {
-  currentPosition
+  currentPosition,
+  precisePosition
 };
 /*! Bundled license information:
 
