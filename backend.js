@@ -258,3 +258,7 @@ export async function postLivePoint(token,lat,lng,acc){const {error}=await sb.rp
 export async function sosNow(bookingId){const {data,error}=await sb.rpc('sos_now',{p_booking:bookingId});fail(error);return data}
 export async function saveEmergencyContacts(list){fail((await sb.from('profiles').update({emergency_contacts:list}).eq('id',userId())).error)}
 export async function viewLiveShare(token){const {data,error}=await sb.rpc('view_live_share',{p_token:token});fail(error);return data}
+// automatic driver location
+export async function mySharingRides(){const {data,error}=await sb.rpc('my_sharing_rides');if(error)throw new Error(error.message);return (data||[]).map(r=>r.ride_id)}
+export async function postDriverLocation(rideId,lat,lng,acc){const {error}=await sb.rpc('post_location',{p_ride:rideId,p_lat:lat,p_lng:lng,p_accuracy:acc??null});if(error)throw new Error(error.message)}
+export async function driverLocation(bookingId){const {data,error}=await sb.rpc('driver_location',{p_booking:bookingId});fail(error);return data}
