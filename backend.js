@@ -203,7 +203,7 @@ export function subscribe(onChange){
 
 // ---------------------------------------------------------------- driver document verification
 const DOC_BUCKET='verification-docs';
-export async function uploadVerification(docType,file,nameOnDocument,last4){
+export async function uploadVerification(docType,file){
  if(!file||!file.size)throw new Error('Choose a photo or PDF of the document.');
  if(file.size>5*1024*1024)throw new Error('The file must be smaller than 5 MB.');
  if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new Error('Use a JPG, PNG, WebP or PDF file.');
@@ -211,7 +211,7 @@ export async function uploadVerification(docType,file,nameOnDocument,last4){
  const path=`${userId()}/${docType}-${Date.now()}.${ext}`;
  const up=await sb.storage.from(DOC_BUCKET).upload(path,file,{contentType:file.type,upsert:false});
  fail(up.error);
- const {data,error}=await sb.rpc('submit_verification',{p_doc_type:docType,p_file_path:path,p_name_on_document:nameOnDocument,p_last4:last4});
+ const {data,error}=await sb.rpc('submit_verification',{p_doc_type:docType,p_file_path:path});
  if(error){await sb.storage.from(DOC_BUCKET).remove([path]);fail(error)}
  return data;
 }

@@ -962,9 +962,6 @@ async function remoteVerificationModal(){
    ${status==='revoked'?`<p class="tiny">${tt('Your account name changed, so please upload this document again.')}</p>`:''}
    ${canUpload?`<form class="verify-form" data-doc="${type}">
     <label class="field"><span>${tt('Photo or PDF')}${type==='aadhaar'?' · '+tt('masked Aadhaar (only last 4 digits visible)'):''}</span><input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
-    <label class="field"><span>${tt('Name exactly as on the document')}</span><input name="docName" value="${esc(memberProfile.name)}" maxlength="80" required autocomplete="off"></label>
-    <p class="verify-match tiny" aria-live="polite"></p>
-    <label class="field"><span>${tt('Last 4 characters of the document number')}</span><input name="last4" maxlength="4" pattern="[0-9A-Za-z]{4}" required autocomplete="off" inputmode="text"></label>
     <p class="form-error verify-error" role="alert"></p>
     <button class="button wide" type="submit">${tt('Upload for review')}</button>
    </form>`:''}
@@ -973,26 +970,18 @@ async function remoteVerificationModal(){
  openModal(`<div class="modal-icon">${icon('shield')}</div>
   <h2 id="modal-title">Driver verification</h2>
   <div class="status-box ${both?'':'warning'}"><strong>${both?tt('You have the Verified driver badge.'):tt('How to get the Verified driver badge')}</strong>
-   ${both?'':`<ol class="verify-rules"><li>${tt('Upload your driving licence and Aadhaar.')}</li><li>${tt('The name on both documents must match your account name:')} <b data-no-tr>${esc(memberProfile.name)}</b></li><li>${tt('Our team checks the photos, usually within 24 hours.')}</li></ol>`}
+   ${both?'':`<ol class="verify-rules"><li>${tt('Upload your driving licence and Aadhaar.')}</li><li>${tt('The name on both documents must match your account name:')} <b data-no-tr>${esc(memberProfile.name)}</b> <button class="subtle-link" data-action="edit-profile">${tt('Edit name')}</button></li><li>${tt('Our team checks the photos, usually within 24 hours.')}</li></ol>`}
   </div>
   ${card('licence')}${card('aadhaar')}
   <p class="tiny">${tt('Documents are private. Only you and the RideAlong review team can see them.')}</p>
   ${memberProfile.isSupport?'<button class="button light wide" data-action="verify-queue">Review queue (support)</button>':''}`);
- document.querySelectorAll('.verify-form [name=docName]').forEach(updateNameMatch);
-}
-function updateNameMatch(input){
- const out=input.closest('form').querySelector('.verify-match');
- const ok=namesMatch(input.value,memberProfile.name);
- out.textContent=ok?tt('✓ Name matches your account'):tt('✗ Name does not match your account name');
- out.className='verify-match tiny '+(ok?'ok':'bad');
 }
 async function submitVerification(form){
  const f=new FormData(form),btn=form.querySelector('[type=submit]'),err=form.querySelector('.verify-error');
  err.textContent='';
- if(!namesMatch(f.get('docName'),memberProfile.name)){err.textContent=tt('The name on the document must match your account name. Fix your name in Personal details first if it is wrong.');return}
  btn.disabled=true;btn.textContent=tt('Uploading…');
  try{
-  await backend.uploadVerification(form.dataset.doc,f.get('file'),String(f.get('docName')).trim(),String(f.get('last4')).trim());
+  await backend.uploadVerification(form.dataset.doc,f.get('file'));
   await refreshRemote();
   toast('Uploaded. We will review it soon.');
   remoteVerificationModal();
@@ -1002,15 +991,15 @@ async function verificationQueueModal(){
  let list=[];
  try{list=await backend.pendingVerifications()}catch(err){toast(err.message);return}
  openModal(`<h2 id="modal-title">Review queue</h2>${list.length?list.map(d=>`<section class="verify-doc" data-no-tr>
-   <div class="flex-between"><strong>${DOC_LABELS[d.doc_type]}</strong><span class="pill ${namesMatch(d.name_on_document,d.account_name)?'':'orange'}">${namesMatch(d.name_on_document,d.account_name)?'Name matches':'Name mismatch'}</span></div>
-   <p>Account: <b>${esc(d.account_name)}</b><br>On document: <b>${esc(d.name_on_document)}</b> · ends ${esc(d.last4)}</p>
+   <div class="flex-between"><strong>${DOC_LABELS[d.doc_type]}</strong>${namesMatch(d.name_on_document,d.account_name)?'':'<span class="pill orange">Name changed since upload</span>'}</div>
+   <p>Account name: <b>${esc(d.account_name)}</b></p>
+   <p class="tiny">Open the document and approve only if the name printed on it matches this account name.</p>
    <div class="actions"><button class="button small light" data-doc-view="${esc(d.file_path)}">View document</button>
    <button class="button small" data-review="${d.id}" data-approve="1">Approve</button>
    <button class="button small danger" data-review="${d.id}" data-approve="0">Reject</button></div>
    <input class="reject-reason" data-for="${d.id}" placeholder="Reason if rejecting (e.g. photo unclear)" maxlength="160">
   </section>`).join(''):'<p>No documents waiting for review.</p>'}`);
 }
-document.addEventListener('input',e=>{if(e.target.matches('.verify-form [name=docName]'))updateNameMatch(e.target)});
 document.addEventListener('submit',e=>{if(e.target.classList?.contains('verify-form')){e.preventDefault();void submitVerification(e.target)}});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-doc-view],[data-review],[data-action="verify-queue"]');if(!b)return;

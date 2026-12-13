@@ -78,7 +78,7 @@ const HI={
  'We\'re keeping the first version simple, calm and distraction-free.':'पहला वर्ज़न सरल और शांत रखा है.','Sample bus':'सैंपल बस','sample trips':'सैंपल यात्राएँ',
 };
 Object.assign(HI,{
- 'Not uploaded':'अपलोड नहीं','Under review':'जाँच जारी','Approved':'स्वीकृत','Not approved':'स्वीकृत नहीं','Needs re-upload':'फिर से अपलोड करें',
+ 'Not uploaded':'अपलोड नहीं','Edit name':'नाम बदलें','Under review':'जाँच जारी','Approved':'स्वीकृत','Not approved':'स्वीकृत नहीं','Needs re-upload':'फिर से अपलोड करें',
  'Photo or PDF':'फ़ोटो या PDF','masked Aadhaar (only last 4 digits visible)':'मास्क्ड आधार (सिर्फ़ आखिरी 4 अंक दिखें)',
  'Name exactly as on the document':'डॉक्यूमेंट पर लिखा नाम (बिल्कुल वैसा ही)','Last 4 characters of the document number':'डॉक्यूमेंट नंबर के आखिरी 4 अक्षर/अंक',
  'Upload for review':'जाँच के लिए अपलोड करें','Uploading…':'अपलोड हो रहा है…','You have the Verified driver badge.':'आपके पास वेरिफ़ाइड ड्राइवर बैज है।',
