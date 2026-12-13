@@ -490,3 +490,15 @@ body[data-auth="loading"] > .mobile-nav,body[data-auth="signed-out"] > .header,b
 .contact-row input{border:1px solid var(--line);border-radius:12px;padding:11px;min-width:0}
 .sos-modal,.sos-modal *{max-width:100%;overflow-wrap:anywhere}.sos-modal .button{white-space:normal}#modal{max-width:min(520px,calc(100vw - 24px))}
 #toast{background:#e9e4da!important;color:#1b1a18!important;font-weight:600}
+/* seat map: India right-hand drive + dark */
+.seat-map{background:#201e1b!important;border:1px solid var(--line)}
+.seat{background:#2e2b27!important;border-color:#4a453e!important;color:var(--ink)}
+.seat.free{color:#6f685e!important}
+.seat.female{background:#3d1f2d!important;border-color:#8a3d62!important;color:#f5a3c7!important}
+.seat.male{background:#1d2b3d!important;border-color:#3d5f8a!important;color:#9cc3f0!important}
+.seat.driver{background:#1f7a62!important;border-color:#1f7a62!important;color:#fff!important}.seat.driver small{color:#ddf29b!important}
+.seat-front-label{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center}
+.seat-panel{border-color:var(--line)!important}
+.button.ghost{background:#1e3a30!important;color:#8fe0c2!important;border-color:#2f6b55!important}
+.negotiation-panel{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.dot.female{background:#3d1f2d!important;border-color:#8a3d62!important}.dot.male{background:#1d2b3d!important;border-color:#3d5f8a!important}.dot.free{background:transparent!important;border-color:#6f685e!important}
