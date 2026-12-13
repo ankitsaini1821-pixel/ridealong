@@ -502,3 +502,4 @@ body[data-auth="loading"] > .mobile-nav,body[data-auth="signed-out"] > .header,b
 .button.ghost{background:#1e3a30!important;color:#8fe0c2!important;border-color:#2f6b55!important}
 .negotiation-panel{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
 .dot.female{background:#3d1f2d!important;border-color:#8a3d62!important}.dot.male{background:#1d2b3d!important;border-color:#3d5f8a!important}.dot.free{background:transparent!important;border-color:#6f685e!important}
+.signin-legal{font-size:.78rem;color:var(--muted);margin-top:4px}.signin-legal a{color:var(--green)}

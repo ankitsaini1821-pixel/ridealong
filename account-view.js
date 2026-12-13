@@ -23,6 +23,7 @@ export function signInView({loading, message, icon, esc}) {
         <button class="auth-button" data-action="auth-email"><span class="provider" aria-hidden="true">✉</span> <span>Continue with email</span></button>
       </div>
       <p id="signin-error" class="form-error" role="alert">${esc(message)}</p>
+      <p class="signin-legal">By continuing you agree to our <a href="terms.html" target="_blank">Terms</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>.</p>
     </section>
   </div>`;
 }

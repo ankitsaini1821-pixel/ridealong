@@ -1164,11 +1164,24 @@ async function postPointOnce(){
  try{const p=await getPrecise();await backend.postLivePoint(st.token,p.coords.latitude,p.coords.longitude,p.coords.accuracy)}
  catch(err){if(/ended/i.test(err.message))stopPosting();else console.warn('live point',err.message)}
 }
+let lastBgPost=0;
+async function startBackground(){
+ if(!window.Capacitor?.isNativePlatform?.())return;
+ try{
+  const m=await import('./native-bg-location.js');
+  await m.startBackgroundWatch(loc=>{
+   const st=liveState();if(!st||Date.now()-lastBgPost<20000)return;lastBgPost=Date.now();
+   backend.postLivePoint(st.token,loc.latitude,loc.longitude,loc.accuracy).catch(err=>{if(/ended/i.test(err.message))stopPosting()});
+  },err=>toast(err.message));
+ }catch(err){console.warn('background location',err)}
+}
+async function stopBackground(){if(!window.Capacitor?.isNativePlatform?.())return;try{(await import('./native-bg-location.js')).stopBackgroundWatch()}catch{}}
 function startPosting(token,bookingId){
  localStorage.setItem('ra-live',JSON.stringify({token,booking:bookingId,since:Date.now()}));
  clearInterval(liveTimer);void postPointOnce();liveTimer=setInterval(postPointOnce,30000);
+ void startBackground();
 }
-function stopPosting(){clearInterval(liveTimer);liveTimer=null;localStorage.removeItem('ra-live')}
+function stopPosting(){clearInterval(liveTimer);liveTimer=null;localStorage.removeItem('ra-live');void stopBackground()}
 if(liveState())startPosting(liveState().token,liveState().booking);
 function liveMessage(t,link,sos){
  const who=t.myRole==='driver'?tt('driving'):`${tt('with')} ${t.driver}${t.car?' ('+t.car+(t.carColor?', '+t.carColor:'')+')':''}`;
