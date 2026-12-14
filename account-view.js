@@ -67,6 +67,7 @@ export function accountView({user, profile, remote, icon, esc}) {
       ${row('Invite friends', 'Share RideAlong on WhatsApp', 'data-action="invite-options"', 'share')}
       ${remote ? row('Driver verification', 'View your verification status', 'data-action="verification"', 'shield') : row('Rewards wallet', 'View your ride credits', 'data-view="wallet"', 'check')}
     </section>
+    ${user && remote ? '<button class="subtle-link delete-account-link" data-action="delete-account">Delete my account</button>' : ''}
     ${user ? '<button class="button light account-signout" data-action="signout">Sign out</button>' : '<button class="subtle-link" data-action="reset-confirm">Reset local preview data</button>'}
   </div>`;
 }

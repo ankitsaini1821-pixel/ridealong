@@ -280,3 +280,13 @@ export async function createTicket({category,subject,body,bookingId,files}){cons
 export async function ticketReply(ticketId,body,files){fail((await sb.rpc('ticket_reply',{p_ticket:ticketId,p_body:body||'',p_files:files||[]})).error)}
 export async function myTickets(){const {data,error}=await sb.from('support_tickets').select('*').order('updated_at',{ascending:false}).limit(50);fail(error);return data||[]}
 export async function ticketMessages(ticketId){const {data,error}=await sb.from('support_messages').select('*').eq('ticket_id',ticketId).order('id').limit(300);fail(error);return data||[]}
+// block + account deletion
+export async function blockUser(bookingId){fail((await sb.rpc('block_user',{p_booking:bookingId})).error)}
+export async function unblockUser(bookingId){fail((await sb.rpc('unblock_user',{p_booking:bookingId})).error)}
+export async function myBlocks(){const {data,error}=await sb.from('user_blocks').select('blocked_id');fail(error);return (data||[]).map(x=>x.blocked_id)}
+export async function deleteMyAccount(word){
+ const me=userId();
+ for(const bucket of ['verification-docs','support-evidence']){try{const {data}=await sb.storage.from(bucket).list(me,{limit:1000});if(data?.length)await sb.storage.from(bucket).remove(data.map(f=>`${me}/${f.name}`))}catch{}}
+ fail((await sb.rpc('delete_my_account',{p_confirm:word})).error);
+ try{await sb.auth.signOut()}catch{}
+}

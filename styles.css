@@ -604,3 +604,5 @@ body.mp-open{overflow:hidden}
 .home-search-field:focus-within,.route-inputs label:focus-within,.home-route label:focus-within{background:#25231f!important}
 .home-search-field input,.home-route input{color:var(--ink)!important;background:transparent!important}
 .home-route .pl-box{top:calc(100% + 4px)}
+/* released app: hide on-device simulators and demo notes */
+.remote-mode .preview-controls,.remote-mode .demo-notice,.remote-mode .auth-setup-note{display:none!important}
